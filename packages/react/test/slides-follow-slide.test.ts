@@ -3,7 +3,16 @@ import { parseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
 import { followSlide, followTarget, holdsSwitch } from "../src/slides/follow-slide.ts";
 import { planSlides, type PlannedSlide, type SlidePlan } from "../src/slides/plan/index.ts";
 import type { FilterState } from "../src/types.ts";
-import { grid, ids, md, section, stack, switchOf, type Raw } from "./slides-plan-helpers.ts";
+import {
+  grid,
+  ids,
+  md,
+  pageBreak,
+  section,
+  stack,
+  switchOf,
+  type Raw,
+} from "./slides-plan-helpers.ts";
 
 const node = (path: string) => ({ path }) as OkBlockNode;
 
@@ -67,6 +76,22 @@ describe("followTarget", () => {
     expect(followTarget(slides, 0, 1, { path: "sw", asked: 0 }, late)).toBe(1);
   });
 
+  // The late block made its row too high: the plan now has the container's children, or the reverse.
+  test("a late settle that opened or closed the anchored container goes to its slide", () => {
+    const opened = [of(item("root.children[0]")), of(item("root.children[1].children[0]"))];
+    const inner = { path: "root.children[1]", asked: 0 };
+    expect(followTarget(opened, 0, 0, undefined, inner)).toBe(1);
+    const closed = [of(item("root.children[0]")), of(item("root.children[1]"))];
+    const outer = { path: "root.children[1].children[0]", asked: 0 };
+    expect(followTarget(closed, 0, 0, undefined, outer)).toBe(1);
+    expect(followTarget(opened, 0, 1, undefined, inner)).toBeUndefined();
+  });
+
+  test("the late block's own path wins over a related one", () => {
+    const parts = [of(item("root.children[1].children[0]")), of(item("root.children[1]"))];
+    expect(followTarget(parts, 0, 0, undefined, { path: "root.children[1]", asked: 0 })).toBe(1);
+  });
+
   test("finds the part of a split table that has the row being read", () => {
     const parts = [of(item("t", { start: 0, end: 5 })), of(item("t", { start: 5, end: 9 }))];
     expect(followTarget(parts, 0, 1, undefined, { path: "t", start: 6, asked: 1 })).toBe(1);
@@ -78,7 +103,7 @@ describe("followTarget", () => {
 describe("followTarget: content that `when` moved under another path", () => {
   const when = { when: [{ filter: "f", op: "set" }] };
   const shownValues = { f: "x" };
-  const tall = { a: 500, c1: 300, c2: 300, x: 500, y: 500, z: 500 };
+  const tall = { a: 500, c1: 200, c2: 200, x: 500, y: 500, z: 500 };
   const heights = { ...tall, n: 100, only: 500 };
 
   /** The slide the deck moves to from `from` of the plan before, or `from` when it stays. */
@@ -118,7 +143,7 @@ describe("followTarget: content that `when` moved under another path", () => {
     const { shown, hidden } = both([
       md("a"),
       grid("row", [
-        stack("c", "vertical", [md("c1"), md("c2")], { layout: { colSpan: 6 } }),
+        stack("c", "vertical", [md("c1"), pageBreak("p"), md("c2")], { layout: { colSpan: 6 } }),
         md("n", { layout: { colSpan: 6 }, ...when }),
       ]),
       md("z"),

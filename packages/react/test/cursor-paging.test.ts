@@ -1,6 +1,7 @@
 // M3 D1 (m3.md 3.19): cursor paging in the data layer. A `paging: "cursor"` ref dataset is read with
 // `cursorResolvers[sourceKey]`, one page after the other, each asked with the `nextCursor` of the one
-// before. The store keeps the cursor that fetched every page, so an evicted page can be asked again.
+// before. The store's pager keeps the cursor that fetched every response, so an evicted page can be
+// asked again; the sizes of the responses are in cursor-chunking.test.ts.
 // No DOM: the table on top of this is checked by e2e/tests/cursor-paging.spec.ts.
 import { describe, expect, test } from "bun:test";
 import type { DatasetEntry } from "@8sk-tty/distill-schema";
@@ -351,13 +352,18 @@ describe("cursor_invalid and cursor_repeated stop the reading and offer a retry"
     expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
   });
 
-  test("a page that is not full while a nextCursor follows fails as a resolver error, not as a cursor one", async () => {
+  test("a response that does not fill the page is followed by the next one, not an error", async () => {
     const { s, m } = await atSecondPage();
     s.calls[1]?.resolve({ count: 40 });
     await tick();
     expect(codes(s)).toEqual([]);
-    expect(s.errors.length).toBe(1);
-    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+    expect(s.errors.length).toBe(0);
+    expect(m.state().getRow(100)).toEqual({ state: "pending" });
+    expect(s.calls.length).toBe(3);
+    expect(s.calls[2]?.query.cursor).toBe("c2");
+    s.calls[2]?.resolve({ count: 60 });
+    await tick();
+    expect(m.state().getRow(199)).toMatchObject({ state: "loaded" });
   });
 
   test("a rejected page is a failed page that retry() asks for again", async () => {
@@ -625,14 +631,13 @@ describe("resolvers: a cursor dataset uses cursorResolvers only", () => {
       datasets: { audit: cursorEntry(), orders: refEntry("orders") },
     } as never;
     const block = (dataset: string) => ({ id: "b", type: "table", dataset }) as never;
-    expect(detectMissingResolver(document, block("audit"), new Set(["audit"]))).toBeDefined();
-    expect(
-      detectMissingResolver(document, block("audit"), new Set(), new Set(["audit"])),
-    ).toBeUndefined();
-    expect(
-      detectMissingResolver(document, block("orders"), new Set(), new Set(["orders"])),
-    ).toBeDefined();
-    expect(detectMissingResolver(document, block("orders"), new Set(["orders"]))).toBeUndefined();
+    const none = new Set<string>();
+    const audit = new Set(["audit"]);
+    const orders = new Set(["orders"]);
+    expect(detectMissingResolver(document, block("audit"), audit, none, audit)).toBeDefined();
+    expect(detectMissingResolver(document, block("audit"), none, audit, none)).toBeUndefined();
+    expect(detectMissingResolver(document, block("orders"), none, orders, orders)).toBeDefined();
+    expect(detectMissingResolver(document, block("orders"), orders, none, none)).toBeUndefined();
   });
 
   test("consumerKey tells a cursor request from a page one", () => {
@@ -666,6 +671,9 @@ describe("an announced total that is not above what the chain already proves", (
     const m = s.mount({ purpose: "print", maxRows: 100 });
     s.calls[0]?.resolve({ total: 50 });
     await tick();
+    expect(m.print(100).status).toBe("loading"); // whether rows follow is not known yet
+    s.calls[1]?.resolve();
+    await tick();
     const state = m.print(100);
     expect(state.rows.length).toBe(100);
     expect(state.omitted).toBeGreaterThan(0);
@@ -698,6 +706,8 @@ describe("the end of the data is not final: the tail page read again may hold a 
     }
     expect(m.state().total).toBe(530);
     m.state().ensureRange(0, 5); // pages 3..5 leave the kept margin
+    s.calls.at(-1)?.resolve(); // page 0 again: one call at a time, so it must not stay open
+    await tick();
     return { s, m };
   }
 
@@ -726,13 +736,13 @@ describe("the end of the data is not final: the tail page read again may hold a 
   });
 });
 
-// One rule for screen, print and CSV: a page with a cursor after it holds exactly pageSize rows, and no
-// page holds more. Otherwise the three would number and count rows differently.
-describe("the page-size rule is the same on screen, in print and in the CSV export", () => {
+// One rule for screen, print and CSV: a response of any size is cut into pages of pageSize rows
+// (test/cursor-chunking.test.ts has the sizes).
+describe("a response of any size is read the same on screen, in print and in the CSV export", () => {
   const collect = (s: ReturnType<typeof setup>, over: Record<string, unknown> = {}) =>
     s.store.collectRows("audit", { cap: 100000, ...over } as never);
 
-  test("export: empty pages with fresh cursors do not loop; the export fails like a page on screen", async () => {
+  test("export: empty responses with fresh cursors do not loop; the 100th in a row fails it", async () => {
     const s = setup();
     const done = collect(s);
     const failed = done.then(
@@ -740,27 +750,28 @@ describe("the page-size rule is the same on screen, in print and in the CSV expo
       (e: unknown) => e,
     );
     await tick();
-    s.calls[0]?.resolve({ count: 0, nextCursor: "x1" });
-    const outcome = await failed;
-    expect(outcome).toBeInstanceOf(Error);
-    expect(s.calls.length).toBe(1); // no second page was asked for
+    for (let i = 0; i < 100; i++) {
+      s.calls[i]?.resolve({ count: 0, nextCursor: `x${i}` });
+      await tick();
+    }
+    expect(await failed).toBeInstanceOf(Error);
+    expect(s.calls.length).toBe(100); // no further call
     expect(s.errors.length).toBe(1); // the developer gets the cause, as for a page on screen
   });
 
-  test("export: a short page in the middle fails, and the error is the resolver error of the screen", async () => {
+  test("export: a short response in the middle is read on", async () => {
     const s = setup();
     const done = collect(s);
-    const failed = done.then(
-      () => "resolved",
-      (e: unknown) => e,
-    );
     await tick();
     s.calls[0]?.resolve();
     await tick();
     s.calls[1]?.resolve({ count: 40 }); // 40 rows, and a cursor follows
-    expect(await failed).toBeInstanceOf(Error);
-    expect(s.calls.length).toBe(2);
-    expect(s.errors.length).toBe(1);
+    await tick();
+    s.calls[2]?.resolve({ count: 10, nextCursor: null });
+    const result = await done;
+    expect(result.rows.length).toBe(150);
+    expect(result.truncated).toBe(false);
+    expect(s.errors.length).toBe(0);
   });
 
   test("export: a final page of 100 rows or fewer is fine, and the cap still ends the export", async () => {
@@ -775,35 +786,33 @@ describe("the page-size rule is the same on screen, in print and in the CSV expo
     expect(result.truncated).toBe(true);
   });
 
-  test("screen: a final page of more than pageSize rows fails the page (it is not cut to 100)", async () => {
+  test("screen: a response of more than pageSize rows is cut into pages; no row is lost", async () => {
     const s = setup();
     const m = s.mount();
     s.calls[0]?.resolve({ count: 150, nextCursor: null });
     await tick();
-    expect(s.errors.length).toBe(1);
-    expect(m.state().status).toBe("error");
+    expect(s.errors.length).toBe(0);
+    expect(m.state().total).toBe(150);
+    expect(m.state().getRow(99)).toMatchObject({ state: "loaded" });
   });
 
-  test("print: a final page of more than pageSize rows is an error, not 100 rows shown as the whole", async () => {
+  test("print: a response of more than pageSize rows is shown whole", async () => {
     const s = setup();
     const m = s.mount({ purpose: "print", maxRows: 500 });
     s.calls[0]?.resolve({ count: 150, nextCursor: null });
     await tick();
-    expect(s.errors.length).toBe(1);
-    expect(m.print(500).status).toBe("error");
+    expect(s.errors.length).toBe(0);
+    expect(m.print(500).rows.length).toBe(150);
+    expect(m.print(500).omitted).toBe(0);
   });
 
-  test("export: a final page of more than pageSize rows fails too", async () => {
+  test("export: a response of more than pageSize rows is exported whole", async () => {
     const s = setup();
     const done = collect(s);
-    const failed = done.then(
-      () => "resolved",
-      (e: unknown) => e,
-    );
     await tick();
     s.calls[0]?.resolve({ count: 150, nextCursor: null });
-    expect(await failed).toBeInstanceOf(Error);
-    expect(s.errors.length).toBe(1);
+    expect((await done).rows.length).toBe(150);
+    expect(s.errors.length).toBe(0);
   });
 });
 

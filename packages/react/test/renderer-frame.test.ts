@@ -216,16 +216,19 @@ function* collect(node: ParsedDocument["root"]): Generator<OkBlockNode> {
 describe("missing resolver (seam decision 4)", () => {
   const doc = load("clean/ref-table");
   const table = [...collect(doc.root)].find((n) => n.block.type === "table")!;
+  const none = new Set<string>();
   test("a ref dataset without a resolver is detected; with one it is not", () => {
-    const found = detectMissingResolver(doc, table.block, new Set());
+    const found = detectMissingResolver(doc, table.block, none, none, none);
     expect(found?.sourceKey).toBe("orders");
     expect(found?.datasetKey).toBe(table.block.dataset!);
-    expect(detectMissingResolver(doc, table.block, new Set(["orders"]))).toBeUndefined();
+    expect(
+      detectMissingResolver(doc, table.block, new Set(["orders"]), none, none),
+    ).toBeUndefined();
   });
   test("inline datasets and blocks without a dataset never need one", () => {
     const inline = load("clean/kpi-dashboard");
     for (const n of collect(inline.root))
-      expect(detectMissingResolver(inline, n.block, new Set())).toBeUndefined();
+      expect(detectMissingResolver(inline, n.block, none, none, none)).toBeUndefined();
   });
   test("a paging: cursor dataset is judged by cursorResolvers, a page dataset by resolvers", () => {
     // The store reads `cursorResolvers[sourceKey]` for a cursor dataset and never falls back to
@@ -239,12 +242,16 @@ describe("missing resolver (seam decision 4)", () => {
     const cursorDoc = r.document;
     const cursorTable = [...collect(cursorDoc.root)].find((n) => n.block.type === "table")!.block;
     const orders = new Set(["orders"]);
-    expect(detectMissingResolver(cursorDoc, cursorTable, new Set())?.sourceKey).toBe("orders");
-    expect(detectMissingResolver(cursorDoc, cursorTable, orders)?.sourceKey).toBe("orders");
-    expect(detectMissingResolver(cursorDoc, cursorTable, new Set(), orders)).toBeUndefined();
+    expect(detectMissingResolver(cursorDoc, cursorTable, none, none, none)?.sourceKey).toBe(
+      "orders",
+    );
+    expect(detectMissingResolver(cursorDoc, cursorTable, orders, none, orders)?.sourceKey).toBe(
+      "orders",
+    );
+    expect(detectMissingResolver(cursorDoc, cursorTable, none, orders, none)).toBeUndefined();
     // the page dataset is the other way round
-    expect(detectMissingResolver(doc, table.block, new Set(), orders)?.sourceKey).toBe("orders");
-    expect(detectMissingResolver(doc, table.block, orders, new Set())).toBeUndefined();
+    expect(detectMissingResolver(doc, table.block, none, orders, orders)?.sourceKey).toBe("orders");
+    expect(detectMissingResolver(doc, table.block, orders, none, none)).toBeUndefined();
   });
   test("a cursor dataset is served by cursorResolvers only; a page resolver of its key is missing", () => {
     const document = {

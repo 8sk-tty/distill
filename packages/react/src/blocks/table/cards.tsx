@@ -38,6 +38,7 @@ import { groupText } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
 import {
   awaitsScrollElement,
+  canSortBy,
   cardHeightPx,
   cardSlotHeightPx,
   decideSettle,
@@ -253,7 +254,7 @@ function CardRoot({
       messages={messages}
     >
       <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
-        {displayState(data) !== "empty" && columns.length > 0 && (
+        {displayState(data) !== "empty" && (
           <SortSelect
             columns={columns}
             sort={data.sort}
@@ -282,12 +283,20 @@ function SortSelect({
   setSort(sort: SortSpec[]): void;
   messages: Messages;
 }) {
+  const first = sort[0];
+  // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
+  // applied to it now, so the select says so; once the reader picks another choice it is not offered again.
+  const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
+    if (canSortBy(column)) return ["asc", "desc"];
+    return !sparklineOf(column) && first?.field === column.key ? [first.dir] : [];
+  };
   // Ids use the column's position: a column key may contain any character.
+  // With no column to sort by, an applied sort is only shown, as in the headers: no default to leave it for.
+  // Leaving it would empty the select and take it away from under the reader's focus.
   const choices: { id: string; label: string; sort: SortSpec[] }[] = [
-    { id: "default", label: messages.sortDefault, sort: [] },
-    // A sparkline cannot be sorted by.
+    ...(columns.some(canSortBy) ? [{ id: "default", label: messages.sortDefault, sort: [] }] : []),
     ...columns.flatMap((column, position) =>
-      (sparklineOf(column) ? [] : (["asc", "desc"] as const)).map((dir) => ({
+      directionsOf(column).map((dir) => ({
         id: `${dir}:${position}`,
         label: interpolate(dir === "asc" ? messages.sortAscending : messages.sortDescending, {
           label: labelOf(column),
@@ -296,8 +305,9 @@ function SortSelect({
       })),
     ),
   ];
-  const first = sort[0];
-  // A sort on a column that is not displayed has no option of its own: the default one is shown.
+  // No column to sort by and no applied sort to show: no control.
+  if (choices.length === 0) return null;
+  // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
   );
@@ -613,7 +623,7 @@ function CardItem({
     );
   }
   const opened = detail?.openIndex === index;
-  // A ref dataset has no heading rows: the group's value shows on the first card of a group only.
+  // A paged ref dataset has no heading rows: the group's value shows on the first card of a group only.
   const blank =
     groupBy &&
     source.kind === "ref" &&

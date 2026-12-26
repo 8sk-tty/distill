@@ -48,10 +48,15 @@ const cursorsOf = (all: Query[], purpose: string): (string | undefined)[] =>
 const rowCount = async (scroller: Locator): Promise<number> =>
   Number(await scroller.locator("table").getAttribute("aria-rowcount"));
 
-/** `cursor=` and `csvExport=` are host switches of the e2e page, not PageOptions: they go on the URL by hand. */
+/** `cursor=`, `cursorSizes=`, `cursorChange=` and `csvExport=` are host switches of the e2e page, not PageOptions: they go on the URL by hand. */
 async function open(
   page: Page,
-  query: { cursor: "paged" | "no-total"; csvExport?: "1" },
+  query: {
+    cursor: "paged" | "no-total";
+    cursorSizes?: string;
+    cursorChange?: "1";
+    csvExport?: "1";
+  },
   options: Parameters<typeof e2eUrl>[1] = {},
 ) {
   await page.goto(`${e2eUrl(SAMPLE, options)}&${new URLSearchParams(query)}`);
@@ -141,6 +146,90 @@ test.describe("cursor paging (audit-table), print", () => {
     await expect(table.locator("tbody tr")).toHaveCount(500);
     await expect(table.getByText("Other rows are omitted")).toBeVisible();
     await expect(table.getByText(/\d+ more rows/)).toHaveCount(0);
+  });
+});
+
+// m10-rc2.md 3.2: a response of any size is cut into the pages of 100 the table reads.
+for (const [name, cursorSizes] of [
+  ["37 rows per response", "37"],
+  ["uneven and empty responses", "37,0,1,250,0,0,99,100,3"],
+] as const) {
+  test.describe(`cursor paging (audit-table), ${name}`, () => {
+    for (const cursor of ["paged", "no-total"] as const) {
+      test(`cursor=${cursor}: scrolling reaches the last row`, async ({ page }) => {
+        await open(page, { cursor, cursorSizes }, { rows: 450 });
+        const scroller = scrollerOf(page);
+        await expect(scroller.getByText("Actor 1", { exact: true })).toBeVisible();
+        await expect(async () => {
+          await scroller.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          await expect(scroller.getByText("Actor 450", { exact: true })).toBeVisible({
+            timeout: 500,
+          });
+        }).toPass();
+        // The end was read: the length is exact (+ the header row).
+        await expect.poll(() => rowCount(scroller)).toBe(451);
+        // The rows in the middle are the ones of the source, not shifted by the response sizes.
+        await scroller.evaluate((el, top) => {
+          el.scrollTop = top;
+        }, 200 * ROW_HEIGHT_PX);
+        await expect(scroller.getByText("Actor 201", { exact: true })).toBeVisible();
+        await expect(scroller.getByText("Actor 202", { exact: true })).toBeVisible();
+      });
+    }
+
+    test("print shows the first 500 rows in order and omits the rest", async ({ page }) => {
+      await open(page, { cursor: "paged", cursorSizes }, { target: "print", rows: 700 });
+      const table = block(page, "audit-table");
+      await expect(table.locator("tbody tr")).toHaveCount(500);
+      for (const n of [1, 37, 38, 100, 101, 500])
+        await expect(table.locator("tbody tr").nth(n - 1)).toContainText(`Actor ${n}`);
+      await expect(table.getByText("200 more rows")).toBeVisible();
+    });
+  });
+}
+
+// m10-rc2.md 3.2: a response read again with another row count fails its page, and Retry starts over.
+test.describe("cursor paging (audit-table), a changed response", () => {
+  test("Retry shows the first rows again, scrolling works on, and the focus stays in the table", async ({
+    page,
+  }) => {
+    // One response per page: none is held, so going back reads the second one again.
+    await open(page, { cursor: "paged", cursorSizes: "100", cursorChange: "1" }, { rows: 450 });
+    const scroller = scrollerOf(page);
+    const table = block(page, "audit-table");
+    const scrollTo = (row: number) =>
+      scroller.evaluate((el, top) => {
+        el.scrollTop = top;
+      }, row * ROW_HEIGHT_PX);
+    await expect(scroller.getByText("Actor 1", { exact: true })).toBeVisible();
+    for (const row of [150, 250, 350, 440]) {
+      await scrollTo(row);
+      await expect(scroller.getByText(`Actor ${row + 1}`, { exact: true })).toBeVisible();
+    }
+
+    await scrollTo(150);
+    const retry = table.getByRole("button", { name: /^Retry/ }).first();
+    await expect(retry).toBeVisible();
+    await retry.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(scroller.getByText("Actor 1", { exact: true })).toBeVisible();
+    await expect(table.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+    await expect(table.locator('[data-distill-row-state="loading"]')).toHaveCount(0);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+    expect(
+      await table.evaluate(
+        (el) => el === document.activeElement || el.contains(document.activeElement),
+      ),
+    ).toBe(true);
+
+    for (const row of [150, 250, 440]) {
+      await scrollTo(row);
+      await expect(scroller.getByText(`Actor ${row + 1}`, { exact: true })).toBeVisible();
+    }
+    await expect.poll(() => rowCount(scroller)).toBe(451);
   });
 });
 

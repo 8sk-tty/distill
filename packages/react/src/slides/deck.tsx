@@ -52,8 +52,14 @@ import { LateWatchers } from "./watch.tsx";
  * verdict of the measuring spike (S5) is provisional.
  */
 const MEASURE_HEIGHTS = true as boolean;
-/** A measured height can change the layout and ask for new widths; past this, computed ones stand. */
-const MAX_PASSES = 5;
+/**
+ * A measured height can change the layout and ask for new widths; past this many passes, and one more
+ * for each level of blocks, computed heights stand. A row is opened one level at a time, and each
+ * side-by-side level can cost a pass.
+ */
+const BASE_PASSES = 5;
+const depthOf = (node: BlockNode): number =>
+  node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
 /** The part of the ready timeout kept back for planning and drawing after the last wait. */
 const DEADLINE_MARGIN = 0.1;
 /** The `performance.now()` that lies `ms` ahead. */
@@ -82,7 +88,7 @@ function useFontsEpoch(): number {
 type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
 
 /**
- * A measured block must not fetch: no resolver data, no url data but that of `fetched` (the datasets
+ * A measured block must not fetch: no resolver data, no url or `paging: "none"` data but that of `fetched` (the datasets
  * whose rows the deck already has, which the store does not ask for again), no images.
  */
 export function measurable(
@@ -191,7 +197,7 @@ export function SlidesDeck(): ReactNode {
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
-  // What the limits cut from the `url` datasets so far: their notices take room on the slides.
+  // What the limits cut from the `url` and `paging: "none"` datasets so far: their notices take room on the slides.
   const fetchedCuts = useUrlCuts(Object.keys(document.datasets));
 
   const notices = useMemo(
@@ -226,11 +232,12 @@ export function SlidesDeck(): ReactNode {
     // The replica titles are formatted with it; `messages` is one object for every locale but `ja`.
     ctx.formatters.locale,
     [...facts],
-    // The `url` rows that have arrived, for the replicas; they do not change once they are here.
+    // The `url` and `paging: "none"` rows that have arrived, for the replicas; they do not change once they are here.
     [...rows].map(([id, all]) => [id, all.length]),
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
+    [...internals.rowsResolverKeys],
     urlAccess,
     // They change the room an insight's first line keeps for its claim badge.
     ctx.showClaimWarnings,
@@ -314,7 +321,8 @@ export function SlidesDeck(): ReactNode {
     if (!ready || stored?.inputs === inputs) return undefined;
     const values = current?.values ?? NO_SIZES;
     const missing = new Map<string, MeasureRequest>();
-    const measuring = MEASURE_HEIGHTS && (current?.passes ?? 0) < MAX_PASSES;
+    const measuring =
+      MEASURE_HEIGHTS && (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root);
     const late = new Map<string, MeasureRequest>();
     const read = (
       kind: MeasureRequest["kind"],
@@ -357,6 +365,7 @@ export function SlidesDeck(): ReactNode {
         node.block,
         internals.resolverKeys,
         internals.cursorResolverKeys,
+        internals.rowsResolverKeys,
       ) !== undefined ||
       datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !==
         undefined;
@@ -533,7 +542,7 @@ export function SlidesDeck(): ReactNode {
       target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
         ? anchor
         : undefined;
-    // Of the same document: `when` hid or showed blocks, or the notices of cut `url` rows took room,
+    // Of the same document: `when` hid or showed blocks, or the notices of cut `url` or `paging: "none"` rows took room,
     // and the slide numbers moved with them.
     const shown =
       target !== "print" &&

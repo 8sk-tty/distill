@@ -9,6 +9,8 @@
 //                              (the same shapes as `state` in samples/manifest.json `props`)
 // Host behaviour that is not a Renderer prop (the page acts on it):
 //   cursor=paged|no-total      serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (no-total: no `total`; 1 = paged)
+//   cursorSizes=37 | 37,0,250   with cursor=: rows per response, in a cycle, instead of the asked pageSize (0 = empty)
+//   cursorChange=1             with cursorSizes=: the first response asked again holds one row less, once
 //   editFail=1                 the onBlockEdit host rejects instead of applying the edit
 //   editDelayMs=<0..60000>     the onBlockEdit host answers after this long
 import type { DistillRendererProps, DistillState, PalettePreset } from "@8sk-tty/distill";
@@ -47,6 +49,10 @@ export interface UrlProps {
   >;
   /** null = no cursor resolver. */
   cursor: CursorFixture | null;
+  /** The rows per cursor response; undefined = the asked pageSize. */
+  cursorSizes?: number[] | undefined;
+  /** The first response asked again holds one row less, once. */
+  cursorChange?: boolean | undefined;
   editFail: boolean;
   editDelayMs: number;
 }
@@ -122,12 +128,19 @@ export function readUrlProps(search: string): UrlProps {
   }
 
   const cursor = p.get("cursor");
+  const sizes = p.get("cursorSizes") ?? "";
   const delay = p.get("editDelayMs") ?? "";
   const editDelayMs = /^[0-9]+$/.test(delay) ? Number(delay) : 0;
   return {
     props,
     cursor:
       cursor === "1" || cursor === "paged" ? "paged" : cursor === "no-total" ? "no-total" : null,
+    // Only empty responses would never end.
+    cursorSizes:
+      /^[0-9]+(,[0-9]+)*$/.test(sizes) && /[1-9]/.test(sizes)
+        ? sizes.split(",").map(Number)
+        : undefined,
+    cursorChange: p.get("cursorChange") === "1" ? true : undefined,
     editFail: p.get("editFail") === "1",
     editDelayMs: editDelayMs <= MAX_EDIT_DELAY_MS ? editDelayMs : 0,
   };

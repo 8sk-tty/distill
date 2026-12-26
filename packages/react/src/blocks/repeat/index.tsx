@@ -2,8 +2,8 @@
  * The view of a `repeat` (m6.md 3.2): a group named by its title, holding one replica per value of
  * the `by` column, each drawn as the template with the rows of that value and titled by it.
  *
- * Rows: inline ones are in the document; a `url` dataset without `values` is first drawn as the
- * template itself (loading, error and retry as for any block) until its rows are in; a `ref` one
+ * Rows: inline ones are in the document; a `url` or `paging: "none"` dataset without `values` is first drawn as the
+ * template itself (loading, error and retry as for any block) until its rows are in; a paged `ref` one
  * takes its values from `props.values` and each replica asks for its own rows. Focus that was in
  * the pending template goes to the group when the replicas take its place.
  *
@@ -20,7 +20,7 @@
  * chart template's replicas that were not, the colours it needs are read on screen beforehand.
  */
 import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
-import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
+import { expandRepeat, replicaBlock, holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import {
   type ReactNode,
   useCallback,
@@ -45,7 +45,7 @@ import { useDatasetNotices } from "../../renderer/dataset-notices.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { emptyText } from "../../ui/empty-text.ts";
-import { SlideScopeContext } from "../../renderer/slide-scope.ts";
+import { SlideScopeContext, SlideWidthContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { ChartColorProbe } from "../chart/color-probe.tsx";
@@ -163,6 +163,7 @@ export function Repeat({
 
   const printing = ctx.target === "print" || ctx.tier === "print";
   const slides = ctx.mode === "slides";
+  const opened = useContext(SlideWidthContext);
   const written = (block.type === "repeat" ? block.props.columns : undefined) ?? 3;
   // Slides take it as it is: the planner divides the replica rows by it, and fewer columns clip.
   const columns = slides ? written : replicaColumns(written, ctx.tier, ctx.target);
@@ -174,8 +175,8 @@ export function Repeat({
       ? {
           kind: "grid",
           span:
-            (slideSpanOf(document.root, block.id!, ctx.state.switch) ?? Math.floor(width.span)) /
-            columns,
+            (slideSpanOf(document.root, block.id!, ctx.state.switch, opened) ??
+              Math.floor(width.span)) / columns,
         }
       : width;
   // A chart reads its size from the slide scope: that is how a replica's chart gets its own.
@@ -245,7 +246,7 @@ export function Repeat({
   // table is drawn in.
   const { template } = block.props;
   const card =
-    template.type === "table" && dataset!.type === "ref"
+    template.type === "table" && !holdsAllRows(dataset!)
       ? {
           description: template.description,
           toolbar: offersCsv(

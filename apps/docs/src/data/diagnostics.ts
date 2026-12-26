@@ -134,7 +134,7 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     ["warning"],
     ["warning"],
-    "そのまま描く（`ref` のデータセットは照らし合わせない）",
+    "そのまま描く（`paging` が `page` か `cursor` の `ref` は照らし合わせない）",
   ),
 
   // Limits
@@ -212,6 +212,8 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   slot_error: renderer("そのブロックのその部分は、既定の見た目になる"),
 
   // Renderer: slides
-  slide_block_overflow: renderer("1 枚に収まらないブロックは、切れるか、次のブロックに重なる"),
-  slide_template_ignored: renderer("`layout.slides.template` を無視する"),
+  slide_block_overflow: renderer(
+    "1 枚に収まらない分は、端で切れるか次のブロックに重なり、その 1 枚に印が出る（発表中と印刷でも）。`repeat` の表の行を省いただけのときは、件数の行だけで印は出ない",
+  ),
+  slide_template_ignored: renderer("`layout.slides.template` を無視し、通常の並びで描く"),
 };

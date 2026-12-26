@@ -1,0 +1,38 @@
+{
+  "version": "1",
+  "meta": { "title": "並べ替えできない列", "locale": "ja-JP", "timezone": "Asia/Tokyo" },
+  "datasets": {
+    "inline": {
+      "type": "inline",
+      "columns": [
+        { "key": "name", "type": "string", "sortable": false },
+        { "key": "amount", "type": "number", "sortable": true }
+      ],
+      "rows": [{ "name": "りんご", "amount": 120 }]
+    },
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [{ "key": "id", "type": "string", "sortable": false }]
+    },
+    "stock": {
+      "type": "url",
+      "url": "https://example.com/stock.json",
+      "columns": [{ "key": "sku", "type": "string", "sortable": false }]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "a",
+        "type": "table",
+        "dataset": "inline",
+        "props": { "defaultSort": [{ "field": "name", "dir": "asc" }] }
+      },
+      { "id": "b", "type": "table", "dataset": "orders" },
+      { "id": "c", "type": "table", "dataset": "stock" }
+    ]
+  }
+}

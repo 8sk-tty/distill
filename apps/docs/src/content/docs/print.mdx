@@ -31,7 +31,7 @@ import button from "../../snippets/print-button.tsx?raw";
 ## Ctrl+P
 
 ホストの画面は隠さず、Distill の部分だけを印刷向けに描き直します。resolver は呼び直さないため、
-`ref` のデータセットは画面に読み込み済みの行だけが印刷されます。
+`paging` が `page` か `cursor` の `ref` のデータセットは画面に読み込み済みの行だけが印刷されます。
 
 改ページの規則と確かめた規模は `packages/react/README.md` の「印刷」、確認できていないブラウザは
 `docs/print-check.md` を参照してください。

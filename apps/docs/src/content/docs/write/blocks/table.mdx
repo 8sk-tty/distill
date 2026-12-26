@@ -13,6 +13,12 @@ import example from "../../../../examples/blocks/table.json";
 `rowDetail` の `print: "expanded"` は、A4 の印刷で行の詳細を出す指定です。スライドには出ません。
 スライドにも必要な内容は、列か別のブロックにしてください。
 
+データセットの列に `sortable: false` を指定すると、その列の見出しのボタンと、カード表示の並べ替えの選択肢を
+出しません。`defaultSort`・`groupBy`・アプリの `state.sort` は効くので、`page` と `cursor` の `ref` の関数にはその並び順が渡ります
+（見出しを押して渡ることはありません）。実際にその列で並んでいるときは、矢印と `aria-sort`、カード表示の
+選択中の値が出ます。`defaultSort` がこの列にあると、読む人がほかの列で並べ替えた後、画面からは既定の順に
+戻せません。`sortable` を使う文書には `minRenderer: "1.0.0"` を勧めます（rc の間は書かないでください）。
+
 フィールドの一覧は[`table` のリファレンス](/reference/blocks/table/)を参照してください。
 
 ## 例

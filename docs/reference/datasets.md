@@ -26,19 +26,20 @@
 | `format` | [Format](format.md) |  |  | この列の値の整形。chart の `series[].format` があれば、グラフではそちらを優先する |
 | `align` | `"left"` \| `"center"` \| `"right"` |  |  | 文字の寄せ。省略時は number の列が `right`、ほかは `left` |
 | `unit` | string |  |  | 値の単位を表す文字列。整形で単位を付けるには `format` の `style: "unit"` と `unit` を使う |
+| `sortable` | boolean |  |  | `false` なら、この列の並べ替えの操作を出さない（既定は `true`）。`defaultSort`、`groupBy`、アプリの `state.sort` は効く |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 
 ## `datasets.<キー>`（`ref`）
 
-行を resolver（利用者が渡す関数）からページ単位で取得するデータセット。chart ブロックからは参照できない。
+行を resolver（利用者が渡す関数）から取得するデータセット。`paging` が `none` なら全行を一度に受け取り、chart ブロックからも参照できる。`page` と `cursor` はページ単位で取得し、chart ブロックからは参照できない。
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `type` | `"ref"` | ✓ |  | データセットの種類 |
 | `sourceKey` | string | ✓ | 1 文字以上 | 行を返す resolver の名前 |
 | `columns` | object[] | ✓ |  | 列定義。行を JSON に持たないデータセットでも必須 |
-| `paging` | `"page"` \| `"cursor"` |  |  | ページの送り方。`page` はページ番号、`cursor` はカーソル。省略時は `page`。resolver がどちらで受けるかを決める |
+| `paging` | `"page"` \| `"cursor"` \| `"none"` |  |  | 行の受け取り方。`page` はページ番号、`cursor` はカーソル、`none` は全行を 1 回で返す。省略時は `page`。どの関数の prop（`resolvers` / `cursorResolvers` / `rowsResolvers`）で受けるかを決める |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 

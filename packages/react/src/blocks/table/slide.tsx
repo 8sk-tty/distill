@@ -5,6 +5,7 @@
 // leaves the data columns enough room, and cells end in an ellipsis. A table without a slice (a
 // composite cell) is drawn whole.
 // A failed resolver offers a retry on screen.
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import { useContext, useMemo, type ReactNode } from "react";
 import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.ts";
 import { interpolate } from "../../i18n/index.ts";
@@ -13,6 +14,7 @@ import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { useReplica } from "../../renderer/replica.tsx";
 import { SlidesDeckContext } from "../../slides/context.ts";
 import { onlySparklineColumns } from "../../slides/table-columns.ts";
+import { SlideWidthContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { CARD_CHROME_PX, COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../../slides/plan/constants.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
@@ -65,14 +67,16 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const rowActivation = useRowActivation(props.block.id);
   const document = ctx?.document;
   // The share of the slide the table is drawn in, from the document: the block's own span says too much for a
-  // table in a nested grid on screen. Where the document does not say, the given span in whole columns (a
+  // table in a nested grid on screen. In a row the planner opened, the share of the width it planned. Where
+  // neither says, the given span in whole columns (a
   // printed row in a stack gives its exact share, the screen and the measuring stage a whole column).
   // A replica of a `repeat` is not in the document: `Repeat` gives it its own share, which may be a fraction.
   const replica = useReplica() !== undefined;
+  const opened = useContext(SlideWidthContext);
   const share =
     block.id === undefined || !document?.root
       ? undefined
-      : slideSpanOf(document.root, block.id, ctx?.state?.switch ?? {});
+      : slideSpanOf(document.root, block.id, ctx?.state?.switch ?? {}, opened);
   const availableWidth =
     width.kind === "grid"
       ? tableWidthPx(share ?? (replica ? width.span : Math.floor(width.span)))
@@ -82,8 +86,9 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const csvColumns = columns.filter((column) => !sparklineOf(column));
   const onlySparklines = onlySparklineColumns(columns);
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
-  const refData = source?.status === "ok" && source.dataset.type === "ref";
-  const urlData = source?.status === "ok" && source.dataset.type === "url";
+  const refData = source?.status === "ok" && !holdsAllRows(source.dataset);
+  // Rows that come from one call: `url`, or a `ref` with `paging: "none"`.
+  const urlData = source?.status === "ok" && source.dataset.type !== "inline" && !refData;
   const groupBy = block.props?.groupBy;
   const showSubtotals = useSubtotalsShown(groupBy, block.dataset);
   const totalRow = useShownTotalRow(block.props?.totalRow, block.dataset);
@@ -194,7 +199,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
               if (entry.kind === "detail") return null;
               const row = data.rows[entry.dataIndex];
               if (!row) return null;
-              // As in print: a ref dataset shows the group value on the first row of a group only.
+              // As in print: a paged ref dataset shows the group value on the first row of a group only.
               const blank =
                 refData &&
                 groupBy !== undefined &&

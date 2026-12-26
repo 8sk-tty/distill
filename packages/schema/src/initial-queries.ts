@@ -3,6 +3,7 @@
 import type { DistillLimits } from "./limits.ts";
 import { blockFilters } from "./block-request.ts";
 import type { Block } from "./blocks/schemas.ts";
+import { holdsAllRows } from "./dataset.ts";
 import { rendersNothing } from "./drawn.ts";
 import { joinEffectiveSort, resolveEffectiveSort } from "./effective-sort.ts";
 import { filtersWithOptions } from "./filter-choices.ts";
@@ -67,8 +68,9 @@ function queriesOf(
   const entry = document.datasets[key];
   if (entry?.status !== "ok") return [];
   const { dataset } = entry;
-  // A cursor dataset has no page to ask for by number.
-  if (dataset.type !== "ref" || dataset.paging === "cursor") return [];
+  // Only a page-numbered ref has pages to ask for: a cursor one has no page numbers, and the others are
+  // read whole.
+  if (dataset.type !== "ref" || holdsAllRows(dataset) || dataset.paging === "cursor") return [];
   const source = { document, state: { filters } };
   const query = (
     drawn: Block,

@@ -153,7 +153,23 @@ export interface CursorResolverResult {
 
 export type CursorResolver = (query: CursorResolverQuery) => Promise<CursorResolverResult>;
 
-/** State of one row of a ref dataset on screen. */
+/**
+ * Query of a source that returns all its rows at once (`paging: "none"`). There is no page, sort or
+ * filter: the Renderer sorts and filters the rows it gets. "print" is a real print only.
+ */
+export interface RowsResolverQuery {
+  sourceKey: string;
+  purpose: "screen" | "print";
+  signal: AbortSignal;
+}
+
+export interface RowsResolverResult {
+  rows: Row[];
+}
+
+export type RowsResolver = (query: RowsResolverQuery) => Promise<RowsResolverResult>;
+
+/** State of one row of a paged ref dataset on screen. */
 export type RowState =
   | { state: "loaded"; row: Row }
   | { state: "pending" }
@@ -407,6 +423,8 @@ export interface DistillRendererProps {
   imageOrigins?: readonly string[];
   /** Resolvers of `paging: "cursor"` datasets, by `sourceKey`. */
   cursorResolvers?: Record<string, CursorResolver>;
+  /** Resolvers of `paging: "none"` datasets, by `sourceKey`. */
+  rowsResolvers?: Record<string, RowsResolver>;
   /** Shows the edit UI on insight and callout blocks (needs `onBlockEdit`). Default false. */
   editable?: boolean;
   /** Called with the edit the viewer saved; apply it with `applyBlockEdit` from the schema package. */

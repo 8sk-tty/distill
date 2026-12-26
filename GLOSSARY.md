@@ -11,7 +11,7 @@
 | カスタムブロック（custom block） | `{ type: "custom", name, props }` で書き、`defineBlock` で登録する利用者定義のブロック | プラグイン |
 | データセット（dataset） | `datasets` に定義するデータ。ブロックからはキーで参照する | データソース、テーブル（table ブロックと紛らわしいため） |
 | inline / ref / url | データセットの種類。inline は行を JSON に直接書く。ref は `sourceKey` に対応する resolver で取得する。url は `url` の行をホストの `urlHandler` で取得する（M5） | 埋め込み / 外部 |
-| resolver | ref データセットの行をページ単位で返す、利用者が渡す関数 | fetcher、ローダー |
+| resolver | ref データセットの行を返す、利用者が渡す関数（ページ番号ごと・カーソルごと・全行をまとめての 3 通り） | fetcher、ローダー |
 | urlHandler | url データセットの行を取りに行く、利用者が渡す関数。ライブラリ自身は通信しない。許可リスト（既定は空）を通った URL だけで呼ぶ（M5） | fetcher、ローダー |
 | 列定義（column） | データセットの列の `key`・`label`・`type`・`format` など。ref でも JSON 側に必須 | スキーマ（Zod スキーマと紛らわしいため） |
 | モード（mode） | 描画の形。`dashboard`（12列グリッド）/ `report`（A4 縦）/ `slides`（16:9。v0.4・M4） | 表示形式、ビュー |

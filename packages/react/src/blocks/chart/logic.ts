@@ -308,7 +308,7 @@ export function decideChartView(input: {
   if (!(input.supported ?? rechartsSupports(chartType)))
     return { view: "error", reason: "unsupported", settle: "error" };
   if (data === undefined) return { view: "loading", settle: undefined };
-  // The parser rejects chart on ref datasets; if one arrives anyway it cannot be drawn.
+  // The parser rejects chart on paged ref datasets; if one arrives anyway it cannot be drawn.
   if (data.kind === "ref") return { view: "error", reason: "data", settle: "error" };
   if (data.status === "error") return { view: "error", reason: "data", settle: "error" };
   if (data.status === "loading")

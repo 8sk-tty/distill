@@ -1,6 +1,7 @@
 // A table on a slide reads its rows like print (every row up to `print.maxRows`, m4.md 3.1), but on
 // screen it keeps what a screen table has. The sort and the rows for that come from here: the request
 // the same table makes in another mode.
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import { useContext, useMemo } from "react";
 import { useDataset } from "../../data/index.tsx";
 import type { DataRequest, RenderContextValue } from "../../internal/contracts.ts";
@@ -33,8 +34,8 @@ export function useSlideTableData(context: RenderContextValue, blockId: string):
     node &&
     buildDataRequest({ node, document, purpose: "screen", state, setSort: noSort, replica });
   const entry = request && document.datasets[request.datasetKey];
-  const isRef = entry?.status === "ok" && entry.dataset.type === "ref";
-  // Not for ref data: this would start a fetch of its own.
+  const isRef = entry?.status === "ok" && !holdsAllRows(entry.dataset);
+  // Not for paged ref data: this would start a fetch of its own.
   const data = useDataset(isRef ? undefined : request);
   return { request, isRef, rows: data?.kind === "inline" ? data : undefined };
 }

@@ -86,7 +86,7 @@ export {
 } from "./limits.ts";
 export { MAX_COUNTED, parseForQueries, type ParsedDocument } from "./parse.ts";
 export type { RepeatBlock } from "./blocks/schemas.ts";
-export type { Dataset } from "./dataset.ts";
+export { holdsAllRows, type Dataset } from "./dataset.ts";
 export {
   collapsibleBlock,
   collectCollapsibles,

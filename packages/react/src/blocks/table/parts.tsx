@@ -12,7 +12,7 @@ import {
   MIN_COLUMN_WIDTH_PX,
 } from "./constants.ts";
 import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
-import { ariaSortFor, frozenColumnCount } from "./logic.ts";
+import { ariaSortFor, canSortBy, frozenColumnCount } from "./logic.ts";
 import type { ColumnFit } from "./fit-columns.ts";
 import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
@@ -225,7 +225,7 @@ function bodyCellClass(column: Column, left: number | undefined, whole = false):
 
 export interface TableElementProps {
   columns: readonly Column[];
-  /** Screen only: with `onSort` the headers are sort buttons, except sparkline columns. Print passes neither. */
+  /** Screen only: with `onSort` the headers are sort buttons, except where `canSortBy` says no. Print passes neither. */
   sort?: readonly SortSpec[];
   onSort?: (field: string) => void;
   /** Screen only: `messages.sortBy`, the template of a sort button's name (`{label}` = the column label). */
@@ -292,9 +292,15 @@ export function TableElement({
           {columns.map((column, index) => {
             const label = labelOf(column);
             const left = frozen?.[index];
-            // A sparkline cannot be sorted by: a plain heading on screen too.
-            const sortable = onSort !== undefined && !sparklineOf(column);
-            const dir = sortable ? ariaSortFor(sort, column.key) : "none";
+            // Without a sort control the heading is plain text, on screen too; an applied sort still shows its arrow.
+            const sortable = onSort !== undefined && canSortBy(column);
+            const dir =
+              onSort !== undefined && !sparklineOf(column) ? ariaSortFor(sort, column.key) : "none";
+            const arrow = (
+              <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:shrink-0">
+                {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
+              </span>
+            );
             const thClass = [
               "ds:font-semibold",
               BORDER,
@@ -317,7 +323,7 @@ export function TableElement({
                 key={column.key}
                 scope="col"
                 className={thClass}
-                aria-sort={sortable ? dir : undefined}
+                aria-sort={sortable || dir !== "none" ? dir : undefined}
                 title={
                   sortable ||
                   (wrap &&
@@ -343,10 +349,18 @@ export function TableElement({
                     title={label}
                   >
                     <span className="ds:min-w-0 ds:truncate">{label}</span>
-                    <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:shrink-0">
-                      {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
-                    </span>
+                    {arrow}
                   </button>
+                ) : dir !== "none" ? (
+                  // The label truncates (or clamps) in its own box, so it never cuts the arrow off.
+                  <span
+                    className={`ds:flex ds:items-center ds:gap-1 ${JUSTIFY_CLASS[alignOf(column)]}`}
+                  >
+                    <span className={`ds:min-w-0 ${wrap ? "ds:line-clamp-6" : "ds:truncate"}`}>
+                      {label}
+                    </span>
+                    {arrow}
+                  </span>
                 ) : wrap ? (
                   // the clamp needs a box of its own: a table cell cannot be one
                   <span className="ds:line-clamp-6">{label}</span>

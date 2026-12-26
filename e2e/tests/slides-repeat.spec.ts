@@ -332,11 +332,12 @@ test("a header shorter than the default one shortens its replica chart", async (
 test("replica charts inside a container are drawn at their rows' heights", async ({ page }) => {
   const two = repeat("charts", BAR);
   Object.assign(two.props, { values: ["Tokyo", "Osaka"], columns: 1 });
-  // Two rows are higher than a slide body, and a repeat beside a text is not divided.
+  // Two rows are higher than a slide body: the row is opened and the repeat is divided between its rows.
   await openHeaded(page, docOf(beside(two)));
-  const replicas = await readReplicas(page, CHART_REPLICA);
-  expect(replicas.map((r) => r.id)).toEqual(["charts#1", "charts#2"]);
-  expectPlanned(replicas);
+  const slides = (await walk(page, CHART_REPLICA)).filter((s) => s.length > 0);
+  expect(slides.map((s) => s.map((r) => r.id))).toEqual([["charts#1"], ["charts#2"]]);
+  expectWhole(slides.flat());
+  expectPlanned(slides.flat());
 });
 
 test("a move to the next part of a repeat is announced", async ({ page }) => {

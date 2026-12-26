@@ -26,6 +26,10 @@ export const PROPS: Record<keyof DistillRendererProps, PropRow> = {
     type: "Record<string, Resolver>",
     description: "`ref` のデータセットの取得関数（`sourceKey` で引く）",
   },
+  rowsResolvers: {
+    type: "Record<string, RowsResolver>",
+    description: '`paging: "none"` の `ref` のデータセットの、全行を返す関数（`sourceKey` で引く）',
+  },
   blocks: {
     type: "readonly BlockDefinition[]",
     description: "`defineBlock` で定義した独自のブロック",

@@ -1,0 +1,712 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "スライドの欠け",
+    "locale": "ja",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "subtitle": "副題の行",
+    "author": "作成者の行"
+  },
+  "datasets": {
+    "orders": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "name",
+          "label": "品名",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "金額",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "name": "品目 1",
+          "amount": 100
+        },
+        {
+          "name": "品目 2",
+          "amount": 200
+        },
+        {
+          "name": "品目 3",
+          "amount": 300
+        },
+        {
+          "name": "品目 4",
+          "amount": 400
+        },
+        {
+          "name": "品目 5",
+          "amount": 500
+        },
+        {
+          "name": "品目 6",
+          "amount": 600
+        },
+        {
+          "name": "品目 7",
+          "amount": 700
+        },
+        {
+          "name": "品目 8",
+          "amount": 800
+        },
+        {
+          "name": "品目 9",
+          "amount": 900
+        },
+        {
+          "name": "品目 10",
+          "amount": 1000
+        },
+        {
+          "name": "品目 11",
+          "amount": 1100
+        },
+        {
+          "name": "品目 12",
+          "amount": 1200
+        },
+        {
+          "name": "品目 13",
+          "amount": 1300
+        },
+        {
+          "name": "品目 14",
+          "amount": 1400
+        },
+        {
+          "name": "品目 15",
+          "amount": 1500
+        },
+        {
+          "name": "品目 16",
+          "amount": 1600
+        },
+        {
+          "name": "品目 17",
+          "amount": 1700
+        },
+        {
+          "name": "品目 18",
+          "amount": 1800
+        },
+        {
+          "name": "品目 19",
+          "amount": 1900
+        },
+        {
+          "name": "品目 20",
+          "amount": 2000
+        },
+        {
+          "name": "品目 21",
+          "amount": 2100
+        },
+        {
+          "name": "品目 22",
+          "amount": 2200
+        },
+        {
+          "name": "品目 23",
+          "amount": 2300
+        },
+        {
+          "name": "品目 24",
+          "amount": 2400
+        },
+        {
+          "name": "品目 25",
+          "amount": 2500
+        },
+        {
+          "name": "品目 26",
+          "amount": 2600
+        },
+        {
+          "name": "品目 27",
+          "amount": 2700
+        },
+        {
+          "name": "品目 28",
+          "amount": 2800
+        },
+        {
+          "name": "品目 29",
+          "amount": 2900
+        },
+        {
+          "name": "品目 30",
+          "amount": 3000
+        }
+      ]
+    },
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "地域",
+          "type": "string"
+        },
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "East",
+          "month": "2026-01-01",
+          "sales": 103
+        },
+        {
+          "region": "East",
+          "month": "2026-02-01",
+          "sales": 106
+        },
+        {
+          "region": "East",
+          "month": "2026-03-01",
+          "sales": 109
+        },
+        {
+          "region": "East",
+          "month": "2026-04-01",
+          "sales": 112
+        },
+        {
+          "region": "East",
+          "month": "2026-05-01",
+          "sales": 115
+        },
+        {
+          "region": "East",
+          "month": "2026-06-01",
+          "sales": 118
+        },
+        {
+          "region": "East",
+          "month": "2026-07-01",
+          "sales": 121
+        },
+        {
+          "region": "East",
+          "month": "2026-08-01",
+          "sales": 124
+        },
+        {
+          "region": "West",
+          "month": "2026-01-01",
+          "sales": 104
+        },
+        {
+          "region": "West",
+          "month": "2026-02-01",
+          "sales": 107
+        },
+        {
+          "region": "West",
+          "month": "2026-03-01",
+          "sales": 110
+        },
+        {
+          "region": "West",
+          "month": "2026-04-01",
+          "sales": 113
+        },
+        {
+          "region": "West",
+          "month": "2026-05-01",
+          "sales": 116
+        },
+        {
+          "region": "West",
+          "month": "2026-06-01",
+          "sales": 119
+        },
+        {
+          "region": "West",
+          "month": "2026-07-01",
+          "sales": 122
+        },
+        {
+          "region": "West",
+          "month": "2026-08-01",
+          "sales": 125
+        },
+        {
+          "region": "North",
+          "month": "2026-01-01",
+          "sales": 105
+        },
+        {
+          "region": "North",
+          "month": "2026-02-01",
+          "sales": 108
+        },
+        {
+          "region": "North",
+          "month": "2026-03-01",
+          "sales": 111
+        },
+        {
+          "region": "North",
+          "month": "2026-04-01",
+          "sales": 114
+        },
+        {
+          "region": "North",
+          "month": "2026-05-01",
+          "sales": 117
+        },
+        {
+          "region": "North",
+          "month": "2026-06-01",
+          "sales": 120
+        },
+        {
+          "region": "North",
+          "month": "2026-07-01",
+          "sales": 123
+        },
+        {
+          "region": "North",
+          "month": "2026-08-01",
+          "sales": 126
+        },
+        {
+          "region": "South",
+          "month": "2026-01-01",
+          "sales": 106
+        },
+        {
+          "region": "South",
+          "month": "2026-02-01",
+          "sales": 109
+        },
+        {
+          "region": "South",
+          "month": "2026-03-01",
+          "sales": 112
+        },
+        {
+          "region": "South",
+          "month": "2026-04-01",
+          "sales": 115
+        },
+        {
+          "region": "South",
+          "month": "2026-05-01",
+          "sales": 118
+        },
+        {
+          "region": "South",
+          "month": "2026-06-01",
+          "sales": 121
+        },
+        {
+          "region": "South",
+          "month": "2026-07-01",
+          "sales": 124
+        },
+        {
+          "region": "South",
+          "month": "2026-08-01",
+          "sales": 127
+        },
+        {
+          "region": "Central",
+          "month": "2026-01-01",
+          "sales": 107
+        },
+        {
+          "region": "Central",
+          "month": "2026-02-01",
+          "sales": 110
+        },
+        {
+          "region": "Central",
+          "month": "2026-03-01",
+          "sales": 113
+        },
+        {
+          "region": "Central",
+          "month": "2026-04-01",
+          "sales": 116
+        },
+        {
+          "region": "Central",
+          "month": "2026-05-01",
+          "sales": 119
+        },
+        {
+          "region": "Central",
+          "month": "2026-06-01",
+          "sales": 122
+        },
+        {
+          "region": "Central",
+          "month": "2026-07-01",
+          "sales": 125
+        },
+        {
+          "region": "Central",
+          "month": "2026-08-01",
+          "sales": 128
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-01-01",
+          "sales": 108
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-02-01",
+          "sales": 111
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-03-01",
+          "sales": 114
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-04-01",
+          "sales": 117
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-05-01",
+          "sales": 120
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-06-01",
+          "sales": 123
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-07-01",
+          "sales": 126
+        },
+        {
+          "region": "Overseas",
+          "month": "2026-08-01",
+          "sales": 129
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "beside",
+        "type": "section",
+        "title": "横並びの表",
+        "children": [
+          {
+            "id": "beside-row",
+            "type": "grid",
+            "children": [
+              {
+                "id": "beside-table",
+                "type": "table",
+                "title": "beside-table",
+                "dataset": "orders",
+                "props": {},
+                "layout": {
+                  "colSpan": 6
+                }
+              },
+              {
+                "id": "beside-text",
+                "type": "markdown",
+                "props": {
+                  "content": "表の横の説明。"
+                },
+                "layout": {
+                  "colSpan": 6
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "inrow",
+        "type": "section",
+        "title": "横並びの stack",
+        "children": [
+          {
+            "id": "inrow-row",
+            "type": "stack",
+            "props": {
+              "direction": "horizontal"
+            },
+            "children": [
+              {
+                "id": "inrow-text",
+                "type": "markdown",
+                "props": {
+                  "content": "左の説明。"
+                }
+              },
+              {
+                "id": "inrow-table",
+                "type": "table",
+                "title": "inrow-table",
+                "dataset": "orders",
+                "props": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "switched",
+        "type": "section",
+        "title": "切り替えの中の表",
+        "children": [
+          {
+            "id": "switched-switch",
+            "type": "switch",
+            "footnote": "切り替えの注記",
+            "props": {
+              "control": "tabs"
+            },
+            "children": [
+              {
+                "id": "switched-long",
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "id": "switched-text",
+                    "type": "markdown",
+                    "props": {
+                      "content": "表の前の説明。"
+                    }
+                  },
+                  {
+                    "id": "switched-table",
+                    "type": "table",
+                    "title": "switched-table",
+                    "dataset": "orders",
+                    "props": {}
+                  }
+                ],
+                "title": "表"
+              },
+              {
+                "id": "switched-short",
+                "type": "markdown",
+                "props": {
+                  "content": "短い候補。"
+                },
+                "title": "短い"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "column",
+        "type": "section",
+        "title": "1 列に積んだもの",
+        "children": [
+          {
+            "id": "column-row",
+            "type": "grid",
+            "children": [
+              {
+                "id": "column-stack",
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "id": "column-text",
+                    "type": "markdown",
+                    "props": {
+                      "content": "- 積んだ説明 1\n- 積んだ説明 2\n- 積んだ説明 3\n- 積んだ説明 4\n- 積んだ説明 5\n- 積んだ説明 6\n- 積んだ説明 7\n- 積んだ説明 8\n- 積んだ説明 9\n- 積んだ説明 10\n- 積んだ説明 11\n- 積んだ説明 12\n- 積んだ説明 13\n- 積んだ説明 14\n- 積んだ説明 15"
+                    }
+                  },
+                  {
+                    "id": "column-first",
+                    "type": "repeat",
+                    "dataset": "sales",
+                    "props": {
+                      "by": "region",
+                      "template": {
+                        "id": "column-first-rows",
+                        "type": "table",
+                        "props": {}
+                      },
+                      "columns": 1,
+                      "values": [
+                        "West"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "column-second",
+                    "type": "repeat",
+                    "dataset": "sales",
+                    "props": {
+                      "by": "region",
+                      "template": {
+                        "id": "column-second-rows",
+                        "type": "table",
+                        "props": {}
+                      },
+                      "columns": 1,
+                      "values": [
+                        "North"
+                      ]
+                    }
+                  }
+                ],
+                "layout": {
+                  "colSpan": 6
+                }
+              },
+              {
+                "id": "column-side",
+                "type": "markdown",
+                "props": {
+                  "content": "横の説明。"
+                },
+                "layout": {
+                  "colSpan": 6
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "charts",
+        "type": "section",
+        "title": "グラフの repeat",
+        "children": [
+          {
+            "id": "charts-row",
+            "type": "grid",
+            "children": [
+              {
+                "id": "charts-repeat",
+                "type": "repeat",
+                "dataset": "sales",
+                "props": {
+                  "by": "region",
+                  "template": {
+                    "id": "charts-chart",
+                    "type": "chart",
+                    "props": {
+                      "chartType": "line",
+                      "x": "month",
+                      "series": [
+                        {
+                          "field": "sales"
+                        }
+                      ]
+                    }
+                  },
+                  "columns": 1
+                },
+                "layout": {
+                  "colSpan": 6
+                }
+              },
+              {
+                "id": "charts-side",
+                "type": "markdown",
+                "props": {
+                  "content": "横の説明。"
+                },
+                "layout": {
+                  "colSpan": 6
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "minimum",
+        "type": "section",
+        "title": "1 行分も入らない repeat",
+        "children": [
+          {
+            "id": "minimum-repeat",
+            "type": "repeat",
+            "dataset": "sales",
+            "props": {
+              "by": "region",
+              "template": {
+                "id": "minimum-rows",
+                "type": "table",
+                "props": {},
+                "footnote": "注記 1  \n注記 2  \n注記 3  \n注記 4  \n注記 5  \n注記 6  \n注記 7  \n注記 8  \n注記 9  \n注記 10  \n注記 11  \n注記 12  \n注記 13  \n注記 14  \n注記 15  \n注記 16  \n注記 17  \n注記 18  \n注記 19  \n注記 20  \n注記 21  \n注記 22  \n注記 23  \n注記 24  \n注記 25  \n注記 26  \n注記 27  \n注記 28  \n注記 29  \n注記 30"
+              },
+              "columns": 1,
+              "values": [
+                "East"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "text",
+        "type": "section",
+        "title": "高い文章",
+        "children": [
+          {
+            "id": "text-long",
+            "type": "markdown",
+            "props": {
+              "content": "- 明細の説明 1\n- 明細の説明 2\n- 明細の説明 3\n- 明細の説明 4\n- 明細の説明 5\n- 明細の説明 6\n- 明細の説明 7\n- 明細の説明 8\n- 明細の説明 9\n- 明細の説明 10\n- 明細の説明 11\n- 明細の説明 12\n- 明細の説明 13\n- 明細の説明 14\n- 明細の説明 15\n- 明細の説明 16\n- 明細の説明 17\n- 明細の説明 18\n- 明細の説明 19\n- 明細の説明 20\n- 明細の説明 21\n- 明細の説明 22\n- 明細の説明 23\n- 明細の説明 24\n- 明細の説明 25\n- 明細の説明 26\n- 明細の説明 27\n- 明細の説明 28\n- 明細の説明 29\n- 明細の説明 30\n- 明細の説明 31\n- 明細の説明 32\n- 明細の説明 33\n- 明細の説明 34\n- 明細の説明 35\n- 明細の説明 36\n- 明細の説明 37\n- 明細の説明 38\n- 明細の説明 39\n- 明細の説明 40"
+            }
+          }
+        ]
+      },
+      {
+        "id": "covered",
+        "type": "section",
+        "title": "表紙の高い文章",
+        "children": [
+          {
+            "id": "covered-long",
+            "type": "markdown",
+            "props": {
+              "content": "- 明細の説明 1\n- 明細の説明 2\n- 明細の説明 3\n- 明細の説明 4\n- 明細の説明 5\n- 明細の説明 6\n- 明細の説明 7\n- 明細の説明 8\n- 明細の説明 9\n- 明細の説明 10\n- 明細の説明 11\n- 明細の説明 12\n- 明細の説明 13\n- 明細の説明 14\n- 明細の説明 15\n- 明細の説明 16\n- 明細の説明 17\n- 明細の説明 18\n- 明細の説明 19\n- 明細の説明 20\n- 明細の説明 21\n- 明細の説明 22\n- 明細の説明 23\n- 明細の説明 24\n- 明細の説明 25\n- 明細の説明 26\n- 明細の説明 27\n- 明細の説明 28\n- 明細の説明 29\n- 明細の説明 30\n- 明細の説明 31\n- 明細の説明 32\n- 明細の説明 33\n- 明細の説明 34\n- 明細の説明 35\n- 明細の説明 36\n- 明細の説明 37\n- 明細の説明 38\n- 明細の説明 39\n- 明細の説明 40"
+            }
+          }
+        ],
+        "layout": {
+          "slides": {
+            "template": "cover"
+          }
+        }
+      }
+    ]
+  }
+}

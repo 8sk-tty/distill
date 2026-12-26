@@ -14,7 +14,7 @@ import type { SlideScope } from "../internal/contracts.ts";
 import { BlockFrame } from "../renderer/block-frame.tsx";
 import { useBlockNotes } from "../renderer/block-notes.tsx";
 import { useRenderContext } from "../renderer/context.ts";
-import { SlideScopeContext } from "../renderer/slide-scope.ts";
+import { SlideScopeContext, SlideWidthContext } from "../renderer/slide-scope.ts";
 import { useSlidesDeck } from "./context.ts";
 import { SlideHeading } from "./heading.tsx";
 import {
@@ -31,9 +31,10 @@ import { withoutReplica } from "../renderer/replica.tsx";
 import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
-import { controlsHeight, footersHeight } from "./plan/rows.ts";
+import { controlsHeight, footersHeight, ownNotes } from "./plan/rows.ts";
 import { useSlidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
+import { shareOfWidth } from "./table-width.ts";
 import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
 
@@ -42,6 +43,11 @@ export const SLIDE_HEIGHT_PX = 720;
 const SIDE_PX = 56;
 const EDGE_PX = 40;
 const BAND_PX = 32;
+/**
+ * The overflow mark. It is drawn in the footer band and is lower than it: the content area of a
+ * marked slide keeps its height, since the plan placed the blocks for it.
+ */
+const MARK_PX = 24;
 
 /** Slides of a plan whose overflow was reported: a slide is drawn again on every visit. */
 const reported = new WeakMap<SlidePlan, Set<number>>();
@@ -196,6 +202,11 @@ function Item({
     [scopes, repeats, node, chrome, item.width, replicaHeights, replicaRows],
   );
 
+  const opened = useMemo(
+    () => (item.opened ? { node, share: shareOfWidth(item.width) } : undefined),
+    [item.opened, item.width, node],
+  );
+
   return (
     <div
       data-distill-slide-item=""
@@ -203,9 +214,11 @@ function Item({
     >
       <div ref={body} style={{ display: "flow-root" }}>
         <SlideScopeContext.Provider value={lookup}>
-          <SwitchControls switches={switches}>
-            <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
-          </SwitchControls>
+          <SlideWidthContext.Provider value={opened}>
+            <SwitchControls switches={switches}>
+              <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
+            </SwitchControls>
+          </SlideWidthContext.Provider>
         </SlideScopeContext.Provider>
       </div>
     </div>
@@ -226,7 +239,11 @@ interface Group {
 /** The height reserved under an item: its own footers and those of the wrappers ending there. */
 const bottomOf = (item: PlannedItem): number => item.y + item.height + item.footerHeight;
 
-const noted = (item: PlannedItem) => item.footers.filter((f) => !isSwitch(f));
+/** The footers of an item that are drawn in a box shared with its row. */
+const noted = (item: PlannedItem) => {
+  const own = ownNotes(item);
+  return item.footers.filter((f) => !own.includes(f));
+};
 
 /**
  * The boxes of the container and section notes. A wrapper's notes go under the lowest item it ends
@@ -318,7 +335,7 @@ function Content({
 }: {
   slide: PlannedSlide;
   height: number;
-  onOverflow(diagnostics: SlidePlan["diagnostics"], clipped: boolean): void;
+  onOverflow(diagnostics: SlidePlan["diagnostics"]): void;
 }): ReactNode {
   const { plan, numbers } = useSlidesDeck();
   const heights = useRef(new Map<PlannedItem, number>());
@@ -330,7 +347,7 @@ function Content({
         { slides: [slide], diagnostics: plan.diagnostics },
         (i) => heights.current.get(i) ?? i.height,
       );
-      onOverflow(after, after.length > 0 || slide.items.some((i) => i.overflow));
+      onOverflow(after);
     },
     [slide, plan, onOverflow],
   );
@@ -341,7 +358,7 @@ function Content({
     (i) => i.y - i.headingHeight,
     Math.min,
   );
-  // A switch's notes are one item's own; container and section notes are shared.
+  // A switch's notes are one item's own unless it was opened; container and section notes are shared.
   const notes = noteGroups(slide.items);
   return (
     <>
@@ -354,7 +371,7 @@ function Content({
         <Item key={(item.switches?.at(-1) ?? item.node).path} item={item} onHeight={onHeight} />
       ))}
       {slide.items.map((item) =>
-        item.footers.some(isSwitch) ? (
+        ownNotes(item).length > 0 ? (
           <div
             key={"s:" + item.node.path}
             style={{
@@ -364,7 +381,7 @@ function Content({
               top: item.y + item.height,
             }}
           >
-            {item.footers.filter(isSwitch).map((f) => (
+            {ownNotes(item).map((f) => (
               <Notes key={f.path} node={f} />
             ))}
           </div>
@@ -427,23 +444,27 @@ function CoverHeader({ slide }: { slide: PlannedSlide }): ReactNode {
 
 /** Slide `index` of the deck around it. */
 export function Slide({ index }: { index: number }): ReactNode {
-  const { document, messages, report, target, presenting } = useRenderContext();
+  const { document, messages, report } = useRenderContext();
   const { plan, stale, count, numbers } = useSlidesDeck();
   const slide = plan.slides[index]!;
-  const [clipped, setClipped] = useState(false);
+  // What the plan cuts is marked from the first render; measuring only adds to it.
+  const [measured, setMeasured] = useState<PlannedSlide>();
+  const marked = measured === slide || slide.items.some((i) => i.clipped);
   const onOverflow = useCallback(
-    (diagnostics: SlidePlan["diagnostics"], now: boolean) => {
+    (diagnostics: SlidePlan["diagnostics"]) => {
       // The new blocks in the old layout: what does not fit there says nothing about the document.
       if (stale) return;
       const done = reported.get(plan) ?? new Set<number>();
       reported.set(plan, done);
       if (!done.has(index) && diagnostics.length > 0) {
         done.add(index);
-        for (const d of diagnostics) report(d);
+        // A table cut to fewer rows is in the plan's own diagnostics already.
+        for (const d of diagnostics)
+          if (!plan.diagnostics.some((p) => p.code === d.code && p.path === d.path)) report(d);
       }
-      setClipped(now);
+      setMeasured(diagnostics.length > 0 ? slide : undefined);
     },
-    [plan, stale, index, report],
+    [plan, slide, stale, index, report],
   );
   const title = slideTitle(slide, numbers, messages);
   const cover = !slide.titleArea;
@@ -496,15 +517,6 @@ export function Slide({ index }: { index: number }): ReactNode {
           </div>
         </SwitchControls>
       </div>
-      {clipped && target === "screen" && !presenting && (
-        <p
-          data-distill-slide-overflow=""
-          className="ds:m-0 ds:rounded ds:border ds:border-border ds:bg-card ds:px-2 ds:text-sm"
-          style={{ position: "absolute", right: SIDE_PX, bottom: EDGE_PX + BAND_PX }}
-        >
-          {messages.slideOverflow}
-        </p>
-      )}
       <div
         className="ds:text-sm ds:text-muted-fg"
         style={{
@@ -514,15 +526,34 @@ export function Slide({ index }: { index: number }): ReactNode {
           width: CONTENT_WIDTH_PX,
           height: BAND_PX,
           display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
+          // The mark is never cut: the document title on the left gives up the room for it.
+          gridTemplateColumns: marked
+            ? "minmax(0, 1fr) auto minmax(max-content, 1fr)"
+            : "1fr auto 1fr",
           alignItems: "end",
           columnGap: GAP_PX,
         }}
       >
         <span className="ds:truncate">{document.meta.title}</span>
         <span>{presentText(document.meta.confidentiality)}</span>
-        <span data-distill-slide-page="" className="ds:text-end">
-          {index + 1} / {count}
+        <span style={{ display: "flex", justifyContent: "end", alignItems: "end", gap: GAP_PX }}>
+          {marked && (
+            <p
+              data-distill-slide-overflow=""
+              className="ds:m-0 ds:rounded ds:border ds:border-border ds:bg-card ds:px-2 ds:text-fg"
+              style={{
+                boxSizing: "border-box",
+                height: MARK_PX,
+                lineHeight: `${MARK_PX - 2}px`,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {messages.slideOverflow}
+            </p>
+          )}
+          <span data-distill-slide-page="">
+            {index + 1} / {count}
+          </span>
         </span>
       </div>
     </div>

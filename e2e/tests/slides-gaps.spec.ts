@@ -694,7 +694,7 @@ for (const where of ["on the slide", "outside the deck"]) {
 
 const lines = (name: string, n: number) =>
   Array.from({ length: n }, (_, i) => `${name} の ${i + 1} 行目`).join("\n\n");
-/** Beside `n`, the stack `c` is one block; alone on its row it is split over its two children. */
+/** Beside `n`, the stack `c` fits and is one block; alone on its row it is divided at the page break. */
 const MOVES = {
   ...doc([]),
   root: {
@@ -707,7 +707,11 @@ const MOVES = {
         type: "stack",
         props: { direction: "vertical" },
         layout: { colSpan: 6 },
-        children: [markdown("c1", lines("c1", 9)), markdown("c2", lines("c2", 9))],
+        children: [
+          markdown("c1", lines("c1", 5)),
+          { id: "p", type: "page_break" },
+          markdown("c2", lines("c2", 5)),
+        ],
       },
       markdown("n", "隣", { layout: { colSpan: 6 }, when: [{ filter: "q", op: "set" }] }),
       markdown("z", lines("z", 12)),

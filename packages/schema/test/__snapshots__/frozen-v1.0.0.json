@@ -1327,6 +1327,10 @@
       "tolerant": {},
       "strict": {}
     },
+    "samples/clean/m10-sortable.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "samples/clean/m3-charts.json": {
       "tolerant": {},
       "strict": {}
@@ -1624,6 +1628,10 @@
       }
     },
     "samples/edge/kpi-comparisons-truncated.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/edge/slides-overflow.json": {
       "tolerant": {},
       "strict": {}
     },
@@ -3653,7 +3661,15 @@
       "tolerant": {},
       "strict": {}
     },
+    "packages/schema/test/fixtures/valid/column-sortable.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "packages/schema/test/fixtures/valid/dataset-ref-cursor.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/dataset-ref-paging-none.json": {
       "tolerant": {},
       "strict": {}
     },

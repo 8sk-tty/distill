@@ -1,9 +1,9 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
-// number of its slides depends on its rows. A `repeat` of tables has one table per replica. A `url`
+// number of its slides depends on its rows. A `repeat` of tables has one table per replica. A `url` or `paging: "none"`
 // repeat needs the dataset's rows too: without `values` they give its replicas, and a replica that is
 // neither a chart nor a table is measured over them.
 import type { BlockNode, OkBlockNode, Row } from "@8sk-tty/distill-schema";
-import { replicaState } from "@8sk-tty/distill-schema/internal";
+import { replicaState, holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import { useContext } from "react";
 import { displayedColumns } from "../blocks/table/logic.ts";
 import { allColumnsOf } from "../data/columns.ts";
@@ -62,7 +62,7 @@ export function useSlideTables(
     (node) =>
       node.block.type !== "repeat" || !isBareRepeat(document, node, internals, urlAccess, messages),
   );
-  // A `url` dataset that may not be fetched stays "loading" for good: the deck must not wait for it.
+  // A `url` dataset that may not be fetched, or a `paging: "none"` one without its function, stays "loading" for good: the deck must not wait for it.
   const unavailable = (node: OkBlockNode) =>
     datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !== undefined;
 
@@ -74,7 +74,9 @@ export function useSlideTables(
     if (listed !== undefined && (template.type === "chart" || template.type === "table")) continue;
     const key = block.dataset!;
     const entry = document.datasets[key];
-    if (entry?.status !== "ok" || entry.dataset.type !== "url" || valueRequests.has(key)) continue;
+    // Inline rows are in the document, and a paged `ref` dataset has no rows to take values from.
+    if (entry?.status !== "ok" || valueRequests.has(key)) continue;
+    if (entry.dataset.type === "inline" || !holdsAllRows(entry.dataset)) continue;
     if (unavailable({ ...node, block })) continue;
     // No filter, sort or transform: the values come from all rows.
     valueRequests.set(key, {
@@ -119,8 +121,9 @@ export function useSlideTables(
 
   const fetched: (Shown & { request: DataRequest })[] = [];
   for (const { node, replica } of tables) {
-    const { resolverKeys, cursorResolverKeys } = internals;
-    if (detectMissingResolver(document, node.block, resolverKeys, cursorResolverKeys)) continue;
+    const { resolverKeys, cursorResolverKeys, rowsResolverKeys } = internals;
+    const keys = [resolverKeys, cursorResolverKeys, rowsResolverKeys] as const;
+    if (detectMissingResolver(document, node.block, ...keys)) continue;
     if (unavailable(node)) continue;
     // A replica's sort is kept by the repeat's id and its number, not by its block id.
     const own = replica && replicaState(state.repeat, replica);
@@ -146,7 +149,7 @@ export function useSlideTables(
     if (block.type !== "table" || data === undefined || data.kind === "ref") continue;
     if (data.status !== "ready" && data.status !== "empty") continue;
     const entry = document.datasets[request.datasetKey];
-    const refData = entry?.status === "ok" && entry.dataset.type === "ref";
+    const refData = entry?.status === "ok" && !holdsAllRows(entry.dataset);
     const groupBy = block.props?.groupBy;
     // A replica is a filtered table: it shows no totals.
     const filtered = isDatasetFiltered(request.datasetKey, ctx, replica);

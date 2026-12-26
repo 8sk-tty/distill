@@ -71,7 +71,7 @@
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `text` | string |  | 1〜200 文字 | 文章のどの数値かのメモ（1〜200 文字）。照合には使わない |
-| `dataset` | string | ✓ | 1 文字以上 | 照らし合わせるデータセット（`datasets` のキー）。`inline` は読み込み時、`url` は取得後に比べる。`ref` は比べられず `claim_unverifiable` になる |
+| `dataset` | string | ✓ | 1 文字以上 | 照らし合わせるデータセット（`datasets` のキー）。`inline` は読み込み時に比べる。`url` と `paging: "none"` の `ref` は、ほかのブロックが行を取ってきたときに比べる。`page` と `cursor` の `ref` は比べられず `claim_unverifiable` になる |
 | `where` | { [キー]: string \| number \| boolean \| null } | ✓ | キーは 1〜10 個 | 行を選ぶ条件（列の `key` と値、1〜10 個）。すべて一致する行が、ちょうど 1 行でなければ `claim_row_not_found` |
 | `field` | string | ✓ | 1 文字以上 | 比べる number の列の `key` |
 | `value` | number | ✓ |  | 文章に書いた数値 |

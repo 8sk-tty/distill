@@ -1,8 +1,8 @@
 // The width of a table on a slide, in columns of the 12-column grid, from the document tree: the screen, the
 // measuring stage and print all ask this, so they draw the same column widths.
 import { describe, expect, test } from "bun:test";
-import { parseDocument } from "@8sk-tty/distill-schema";
-import { slideSpanOf } from "../src/slides/table-width.ts";
+import { type OkBlockNode, parseDocument } from "@8sk-tty/distill-schema";
+import { shareOfWidth, slideSpanOf } from "../src/slides/table-width.ts";
 import { COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../src/slides/plan/constants.ts";
 import * as deck from "./slides-plan-helpers.ts";
 
@@ -114,4 +114,42 @@ describe("slideSpanOf and the planner", () => {
       const unit = (CONTENT_WIDTH_PX + GAP_PX) / COLUMNS;
       expect(Math.abs(unit * share - GAP_PX - item.width)).toBeLessThanOrEqual(1);
     });
+
+  // A row that does not fit one slide is opened: the widths are the planner's, not the document's.
+  const beside = () => deck.stack("h", "horizontal", [t(), other()]);
+  const opened: Record<string, deck.Raw[]> = {
+    "widened from beside a block": [beside()],
+    "widened from a half-width grid": [deck.grid("g", [beside()], half)],
+    "beside a block in an opened grid": [deck.grid("g", [t(half), other(half)], half)],
+  };
+  for (const [name, children] of Object.entries(opened))
+    test(name, () => {
+      const items = deck
+        .plan(children, {
+          heights: { m: 700 },
+          tables: () => ({ rows: 40, omitted: 0, filtered: false }),
+        })
+        .slides.flatMap((slide) => slide.items);
+      const item = items.find((found) => deck.idOf(found.node) === "t")!;
+      expect(item.opened).toBe(true);
+      if (name.startsWith("widened")) expect(item.width).toBe(CONTENT_WIDTH_PX);
+      const share = slideSpanOf(
+        deck.parse(children).root,
+        "t",
+        {},
+        {
+          node: item.node,
+          share: shareOfWidth(item.width),
+        },
+      );
+      const unit = (CONTENT_WIDTH_PX + GAP_PX) / COLUMNS;
+      expect(unit * share! - GAP_PX).toBeCloseTo(item.width, 6);
+    });
+
+  test("what an opened item holds divides its planned width", () => {
+    const { root } = deck.parse([deck.grid("g", [t(half), other(half)], half)]);
+    const node = (root as OkBlockNode).children[0]!;
+    expect(slideSpanOf(root, "t", {})).toBe(3);
+    expect(slideSpanOf(root, "t", {}, { node, share: 12 })).toBe(6);
+  });
 });

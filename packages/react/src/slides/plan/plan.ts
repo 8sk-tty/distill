@@ -159,7 +159,7 @@ function ignoredTemplates(
       diagnostic(
         "slide_template_ignored",
         node,
-        "The slide template applies only to a top-level section that meets its condition.",
+        "The slide template applies only to a top-level section that meets its condition and is not cut off by it.",
       ),
     );
   if (node.status !== "ok") return;
@@ -237,20 +237,20 @@ export const computedHeight = (
 
 /**
  * Blocks whose real height leaves the slide, or runs into the block (or heading) under them, although
- * the plan placed them clear. `actualHeight` excludes footers. One diagnostic per block; a block
- * `planSlides` already reported (on any slide) is left out.
+ * the plan placed them clear. `actualHeight` excludes footers. One diagnostic per block; a block the
+ * plan already cuts (on any slide) is left out. One that only lost rows is measured like any other.
  */
 export function overflowAfterRender(
   plan: SlidePlan,
   actualHeight: (item: PlannedItem) => number,
 ): SlideDiagnostic[] {
-  const reported = new Set(
-    plan.slides.flatMap((slide) => slide.items.filter((i) => i.overflow).map((i) => i.node)),
+  const planned = new Set(
+    plan.slides.flatMap((slide) => slide.items.filter((i) => i.clipped).map((i) => i.node)),
   );
   const clipped = new Map<BlockNode, SlideDiagnostic>();
   for (const { items, titleArea, switches = [] } of plan.slides)
     for (const item of items) {
-      if (reported.has(item.node)) continue;
+      if (planned.has(item.node)) continue;
       const bottom = item.y + actualHeight(item) + item.footerHeight;
       // Only what is under it: the other column of a template may be beside it.
       const under = items.filter(
