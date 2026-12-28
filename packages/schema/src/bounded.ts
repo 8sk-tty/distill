@@ -284,20 +284,21 @@ interface Place {
   under: Map<PropertyKey, Place>;
 }
 
-/** Units are only ever added, so the tree of a map is up to date while its size is. */
-const places = new WeakMap<ReadonlyMap<string, CutNode>, { size: number; root: Place }>();
+/**
+ * Units are only ever added, so the tree of a map is up to date while its size is. `keys` is kept
+ * open between calls: a map's iterator goes on to keys added later, unless it has reached the end.
+ */
+const places = new WeakMap<
+  ReadonlyMap<string, CutNode>,
+  { size: number; keys: Iterator<string>; root: Place }
+>();
 
 function placesOf(units: ReadonlyMap<string, CutNode>): Place {
   let tree = places.get(units);
-  if (!tree) places.set(units, (tree = { size: 0, root: { under: new Map() } }));
-  if (tree.size === units.size) return tree.root;
-  // A map keeps the order of insertion: only the keys after the ones already in the tree are new.
-  let skip = tree.size;
-  for (const unit of units.keys()) {
-    if (skip > 0) {
-      skip--;
-      continue;
-    }
+  if (!tree)
+    places.set(units, (tree = { size: 0, keys: units.keys(), root: { under: new Map() } }));
+  for (; tree.size < units.size; tree.size++) {
+    const unit: string = tree.keys.next().value;
     let place = tree.root;
     for (const key of JSON.parse(unit) as (string | number)[]) {
       let next = place.under.get(key);
@@ -306,7 +307,6 @@ function placesOf(units: ReadonlyMap<string, CutNode>): Place {
     }
     place.unit = unit;
   }
-  tree.size = units.size;
   return tree.root;
 }
 
