@@ -10,6 +10,7 @@ import {
   type ParseOptions,
   safeParseDocument,
 } from "../src/index.ts";
+import { parseForQueries } from "../src/parse.ts";
 
 type Json = any; // oxlint-disable-line typescript/no-explicit-any -- documents are edited freely here
 
@@ -345,6 +346,38 @@ describe("filter bindings", () => {
     expect(r.diagnostics.map((d) => [d.code, d.path])).toEqual([
       ["filter_binding_invalid", ["filters", 0, "bindings", 2]],
     ]);
+  });
+});
+
+describe("several totals at once", () => {
+  // 3 series on one chart, 4 replicas, and two tables of 2 columns × (header + 200 rows).
+  const input = doc({ d: inline(3), r: ref }, [
+    chart("c", 3),
+    repeat("a", table("t"), { values: ["r0", "r1"] }),
+    repeat("b", table("t"), { values: ["r0", "r2"] }),
+    table("x", { dataset: "r" }),
+    table("y", { dataset: "r" }),
+  ]);
+  // The two repeats draw 4 cells a replica and each ref table 402 on screen.
+  const at = { maxSeriesPerChart: 3, maxTotalReplicas: 4, maxTableCells: 2 * 8 + 2 * 1002 };
+  const over = { maxSeriesPerChart: 2, maxTotalReplicas: 3, maxTableCells: 420 };
+
+  test("a document exactly at every limit says nothing", () => {
+    expect(parse(input, { limits: at, strict: true }).diagnostics).toEqual([]);
+  });
+
+  test("the parser, the query parse and the first queries agree", () => {
+    const r = parse(input, { limits: over });
+    expect(new Set(codes(r.diagnostics))).toEqual(TOTALS);
+    const strict = parse(input, { limits: over, strict: true });
+    expect(strict.diagnostics.map((d) => d.severity)).toEqual(r.diagnostics.map(() => "error"));
+    const queried = parseForQueries(input, over);
+    expect(queried.success && queried.diagnostics).toEqual(r.diagnostics);
+    expect(queried.success && queried.document).toEqual(r.document);
+    // Of the two ref tables, the one that still fits is asked for.
+    expect(child(r, 4).reason).toBe("table_cells_limit_exceeded");
+    const queries = getInitialQueries(input, { mode: "dashboard", limits: over });
+    expect(queries.map((q) => q.datasetKey)).toEqual(["r"]);
   });
 });
 
