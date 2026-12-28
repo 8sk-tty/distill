@@ -795,10 +795,23 @@ function isNewerWhenIssue(raw: unknown, issue: Issue, its: readonly Issue[]): bo
   const [top, index, key] = issue.path;
   if (top !== "when" || issue.path.length !== 3) return false;
   if (key === "op") return isUnknownEnumValue(raw, issue);
-  return (
-    key === "value" &&
-    its.some((o) => o.path[1] === index && o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
-  );
+  return key === "value" && newerWhenOps(raw, its).has(index as PropertyKey);
+}
+
+/** The conditions of one `when` whose `op` is a newer one, found once for all its issues. */
+const newerOps = new WeakMap<readonly Issue[], Set<PropertyKey | undefined>>();
+
+function newerWhenOps(raw: unknown, its: readonly Issue[]): Set<PropertyKey | undefined> {
+  let found = newerOps.get(its);
+  if (!found) {
+    found = new Set(
+      its
+        .filter((o) => o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
+        .map((o) => o.path[1]),
+    );
+    newerOps.set(its, found);
+  }
+  return found;
 }
 
 /**
