@@ -1,8 +1,8 @@
 // Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. The list is
 // the entry list of the row view (`model.ts`, `display-rows.ts`): the cards, the group headings of an
-// inline dataset (a group heading is one line) and the detail of the one open row (one more list item,
-// under its card). A card has a fixed height (one line per column) and so has a heading, so virtual cards
-// use the same windowing as virtual rows, and the open detail is measured, as it is there. A line has the
+// inline dataset (the group, then one line per column that has subtotals) and the detail of the one open
+// row (one more list item, under its card). A card has a fixed height (one line per column) and so has a
+// heading, so virtual cards use the same windowing as virtual rows, and the open detail is measured, as it is there. A line has the
 // look of the cell it shows (conditional tone and bar, `conditional.ts`). Like the row
 // views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
 // too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
@@ -34,7 +34,7 @@ import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import { detailId, detailItems, DetailList } from "./detail.tsx";
 import { Drawn, type DrawnHeight } from "./drawn-height.tsx";
 import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
-import { groupText } from "./group.tsx";
+import { groupText, useSubtotalsShown } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
 import {
   awaitsScrollElement,
@@ -352,11 +352,15 @@ type CardsModel = {
   list: EntryList;
   detail: DetailState | undefined;
   groupColumn: Column | undefined;
+  /** The columns a group heading has a subtotal line for: none while the subtotals are hidden. */
+  subtotalColumns: readonly Column[];
   formats: CompiledFormats | undefined;
 };
 
-/** A group heading is one line, with the gap under it as for a card. */
-const HEADING_SLOT_PX = ROW_HEIGHT_PX + CARD_GAP_PX;
+/** A group heading is the group's line and its subtotal lines: all headings of a list are as high. */
+function headingHeightPx(subtotalColumns: readonly Column[]): number {
+  return (1 + subtotalColumns.length) * ROW_HEIGHT_PX;
+}
 
 function CardList(props: ListProps) {
   const { source, scrollElement, columns, groupBy } = props;
@@ -377,7 +381,15 @@ function CardList(props: ListProps) {
     () => compileFormats(props.conditionalFormats, allColumns),
     [props.conditionalFormats, allColumns],
   );
-  const model = { list, detail, groupColumn, formats };
+  const subtotalsShown = useSubtotalsShown(groupBy, props.dataset);
+  // The first column's subtotal goes on the group's line, as in the row view.
+  const subtotalColumns =
+    subtotalsShown && source.kind === "inline"
+      ? columns
+          .slice(1)
+          .filter((c) => groupBy?.subtotals?.some((s) => Object.hasOwn(s.values, c.key)))
+      : [];
+  const model = { list, detail, groupColumn, subtotalColumns, formats };
   if (!shouldVirtualize(source.kind, source.total))
     return (
       <Cards {...props} {...model} indexes={Array.from({ length: list.count }, (_, i) => i)} />
@@ -399,7 +411,7 @@ function InnerScrollCards(props: ListProps & CardsModel) {
   const win = useInnerScrollRows({
     list,
     rowHeight: cardSlotHeightPx(columns.length),
-    headingHeight: HEADING_SLOT_PX,
+    headingHeight: headingHeightPx(props.subtotalColumns) + CARD_GAP_PX,
     scrollerRef,
     scrollMargin: 0, // no header inside the scroller
     initialHeight: CARD_SCROLLER_MAX_HEIGHT_PX,
@@ -429,7 +441,7 @@ function HostScrollCards(props: ListProps & CardsModel & { scrollElement: HTMLEl
   const win = useHostScrollRows({
     list,
     rowHeight: cardSlotHeightPx(props.columns.length),
-    headingHeight: HEADING_SLOT_PX,
+    headingHeight: headingHeightPx(props.subtotalColumns) + CARD_GAP_PX,
     scrollElement: props.scrollElement,
     bodyRef: listRef,
   });
@@ -570,6 +582,7 @@ function CardItem({
   list,
   detail,
   groupColumn,
+  subtotalColumns,
   formats,
   groupBy,
   allColumns,
@@ -590,17 +603,42 @@ function CardItem({
     "aria-setsize": virtual ? list.count : undefined,
     "aria-posinset": virtual ? entryIndex + 1 : undefined,
   };
-  if (entry.kind === "heading")
+  if (entry.kind === "heading") {
+    const values = entry.subtotal?.values;
+    const valueOf = (column: Column) =>
+      values && Object.hasOwn(values, column.key) ? format.cell(values[column.key], column) : "";
+    const group = groupText(entry.group, groupColumn, format);
+    const first = columns[0] ? valueOf(columns[0]) : "";
+    const title = first === "" ? group : `${group} ${first}`;
+    if (subtotalColumns.length === 0)
+      return (
+        <li
+          data-distill-group-heading=""
+          {...position}
+          className="ds:m-0 ds:truncate ds:font-semibold"
+          style={{ ...LINE, marginBottom: CARD_GAP_PX }}
+        >
+          {title}
+        </li>
+      );
     return (
       <li
         data-distill-group-heading=""
         {...position}
-        className="ds:m-0 ds:truncate ds:font-semibold"
-        style={{ ...LINE, marginBottom: CARD_GAP_PX }}
+        className="ds:m-0 ds:overflow-hidden"
+        style={{ height: headingHeightPx(subtotalColumns), marginBottom: CARD_GAP_PX }}
       >
-        {groupText(entry.group, groupColumn, format)}
+        <div className="ds:truncate ds:font-semibold" title={title} style={LINE}>
+          {title}
+        </div>
+        <dl className="ds:m-0 ds:p-0">
+          {subtotalColumns.map((column) => (
+            <CardLine key={column.key} column={column} text={valueOf(column)} />
+          ))}
+        </dl>
       </li>
     );
+  }
   const index = entry.dataIndex;
   const state = source.getRow(index);
   if (entry.kind === "detail") {
