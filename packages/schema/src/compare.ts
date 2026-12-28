@@ -191,9 +191,12 @@ export function collatorFor(locale: string | undefined): Intl.Collator {
 
 type SortKeyValue = number | string | undefined;
 
-function sortKeyOf(type: ColumnType, value: unknown): SortKeyValue | "mismatch" {
+/** A value that does not fit its column: a symbol, which no cell text can equal. */
+const MISMATCH = Symbol("mismatch");
+
+function sortKeyOf(type: ColumnType, value: unknown): SortKeyValue | typeof MISMATCH {
   if (value === null || value === undefined) return undefined;
-  if (!isCellValueValid(type, value)) return "mismatch";
+  if (!isCellValueValid(type, value)) return MISMATCH;
   return keyOfValue(type, value);
 }
 
@@ -229,7 +232,7 @@ export function sortRows(
     const out = new Array<SortKeyValue>(rows.length);
     for (let i = 0; i < rows.length; i++) {
       const k = sortKeyOf(spec.type, (rows[i] as Row)[spec.key]);
-      if (k === "mismatch") {
+      if (k === MISMATCH) {
         mismatch.add(spec.index);
         out[i] = undefined;
       } else out[i] = k;

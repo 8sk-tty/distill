@@ -22,6 +22,7 @@ export {
   DEFAULT_REPEAT_MAX,
   expandRepeat,
   replicaBlock,
+  groupReplicaRows,
   replicaRows,
   replicaState,
   type RepeatExpansion,

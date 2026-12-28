@@ -9,6 +9,16 @@ import type { RepeatReplica } from "./repeat.ts";
 const FILTERED_TYPES: ReadonlySet<string> = new Set(["chart", "table", "custom"]);
 
 /**
+ * The dataset whose filters reach the block, and the one filter left out. Blocks with an equal
+ * scope have equal filters, a replica's own aside.
+ */
+export function filterScope(block: Block): { dataset: string; exclude?: string } | undefined {
+  if (block.dataset === undefined || !FILTERED_TYPES.has(block.type)) return undefined;
+  const own = block.type === "chart" ? block.props?.crossFilter?.filter : undefined;
+  return { dataset: block.dataset, ...(own !== undefined && { exclude: own }) };
+}
+
+/**
  * The filters the block's rows are filtered by. A chart is not filtered by its own `crossFilter`.
  * A `repeat` has no rows of its own: ask with `replicaBlock(repeat)` (repeat.ts), so a
  * cross-filter's source is the whole repeat, and give the `replica`, whose filter comes last.
@@ -18,8 +28,8 @@ export function blockFilters(
   source: FilterSource,
   replica?: RepeatReplica,
 ): ResolvedFilter[] {
-  if (block.dataset === undefined || !FILTERED_TYPES.has(block.type)) return [];
-  const own = block.type === "chart" ? block.props?.crossFilter?.filter : undefined;
-  const filters = resolveDatasetFilters(block.dataset, source, own);
+  const scope = filterScope(block);
+  if (!scope) return [];
+  const filters = resolveDatasetFilters(scope.dataset, source, scope.exclude);
   return replica?.filter ? [...filters, replica.filter] : filters;
 }

@@ -537,3 +537,12 @@ describe("public surface", () => {
     expect("checkTransform" in root).toBe(false);
   });
 });
+
+test("a text that reads like the internal marker sorts as any other text", () => {
+  const columns = [{ key: "s", type: "string" as const }];
+  const r = sortRows([{ s: "zebra" }, { s: "mismatch" }, { s: "apple" }], columns, [
+    { field: "s", dir: "asc" },
+  ]);
+  expect(r.rows.map((row) => row.s)).toEqual(["apple", "mismatch", "zebra"]);
+  expect(r.mismatchColumns).toEqual([]);
+});

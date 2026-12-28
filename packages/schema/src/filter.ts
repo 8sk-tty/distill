@@ -34,13 +34,25 @@ const BINDABLE: Record<Filter["type"], readonly ColumnType[]> = {
 
 const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 
+/** The first option of a list that is not a number (`null`: all are), read once per list. */
+const notNumbers = new WeakMap<readonly string[], string | null>();
+
+function firstNotNumber(options: readonly string[]): string | null {
+  let found = notNumbers.get(options);
+  if (found === undefined) {
+    found = options.find((o) => !JSON_NUMBER.test(o) || !Number.isFinite(Number(o))) ?? null;
+    notNumbers.set(options, found);
+  }
+  return found;
+}
+
 /** Why `filter` cannot be bound to `column` (ADR 0002 D-5), or undefined when it can. */
 export function bindingProblem(filter: Filter, column: Column): string | undefined {
   if (!BINDABLE[filter.type].includes(column.type))
     return `a ${filter.type} filter cannot filter the ${column.type} column "${column.key}"`;
   if (column.type !== "number") return undefined;
-  const bad = filter.options?.find((o) => !JSON_NUMBER.test(o) || !Number.isFinite(Number(o)));
-  return bad === undefined
+  const bad = filter.options ? firstNotNumber(filter.options) : null;
+  return bad === null
     ? undefined
     : `option "${bad}" is not a number, but column "${column.key}" is`;
 }

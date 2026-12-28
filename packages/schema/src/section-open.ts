@@ -172,23 +172,36 @@ export function openChain(
   return chain;
 }
 
-/** Whether `section` is open, given the group members that render (document order). */
-function openInGroup(
-  section: Collapsible,
-  members: readonly Collapsible[],
-  state: OpenState,
-): boolean {
-  const own = entryOf(state, section.id);
-  if (!members.includes(section)) return own ?? section.defaultOpen;
+/** What one set of group members decides for all of them: worked out once, asked per section. */
+interface Group {
+  chain: ReadonlySet<Collapsible>;
+  /** The ids of the sections around any link of the chain. */
+  around: ReadonlySet<string>;
+  /** The member open by default. */
+  first: Collapsible | undefined;
+}
+
+/** `members` are the group members that render, in document order. */
+function groupOf(members: readonly Collapsible[], state: OpenState): Group {
   const chain = openChain(members, (id) => entryOf(state, id) === true);
-  if (chain.length > 0) {
-    if (chain.includes(section)) return true;
+  return {
+    chain: new Set(chain),
+    around: new Set(chain.flatMap((link) => link.ancestors)),
+    first: members.find((m) => m.defaultOpen),
+  };
+}
+
+/** Whether `section`, one of the members the group was worked out from, is open. */
+function openInGroup(section: Collapsible, group: Group, state: OpenState): boolean {
+  const own = entryOf(state, section.id);
+  if (group.chain.size > 0) {
+    if (group.chain.has(section)) return true;
     // A member around any link of the chain is open (its content is what shows), unless its entry says
     // otherwise: A > B > C with entries for A and C only keeps B open.
-    return own !== false && chain.some((link) => link.ancestors.includes(section.id));
+    return own !== false && group.around.has(section.id);
   }
   if (own !== undefined) return own;
-  return members.find((m) => m.defaultOpen) === section;
+  return group.first === section;
 }
 
 /** `section`'s answer: its own entry or default, or its group's rule over the members in `drawn`. */
@@ -198,9 +211,12 @@ export function isOpenIn(
   state: OpenState,
   drawn: ReadonlySet<string> | undefined,
 ): boolean {
-  if (section.group === undefined) return entryOf(state, section.id) ?? section.defaultOpen;
+  // A section that is not drawn takes no part in its group.
+  if (section.group === undefined || (drawn && !drawn.has(section.id)))
+    return entryOf(state, section.id) ?? section.defaultOpen;
   const all = groups.get(section.group) ?? [];
-  return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
+  const members = drawn ? all.filter((m) => drawn.has(m.id)) : all;
+  return openInGroup(section, groupOf(members, state), state);
 }
 
 /** An entry of `openSections` that does not count, and why. */
@@ -252,7 +268,8 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
  * are drawn. Start from "every closed section hides nothing", then repeat: close what the drawn members
  * say is closed, walk again without descending into it, until the drawn set stops changing. It settles
  * within the nesting depth. The loop is capped at the number of sections, so two groups that nest in each
- * other cannot loop for ever (the last walk is used).
+ * other cannot loop for ever (the last walk is used). Such a loop repeats itself, so the last walk is
+ * taken from the sets already seen instead of walking on.
  */
 export function settleDrawn(
   root: BlockNode,
@@ -262,14 +279,49 @@ export function settleDrawn(
 ): ReadonlySet<string> {
   const { byId, groups } = collectCollapsibles(root);
   let drawn = walkDrawn(root, state, view, new Set(), nothing);
+  const seen = [drawn];
+  const places = new Map([[nameOf(drawn), 0]]);
   for (let round = 0; round < byId.size; round++) {
-    const closed = new Set<string>();
-    for (const section of byId.values()) {
-      if (drawn.has(section.id) && !isOpenIn(section, groups, state, drawn)) closed.add(section.id);
-    }
+    const closed = closedIn(byId, groups, state, drawn);
     const next = walkDrawn(root, state, view, closed, nothing);
     if (sameSet(next, drawn)) break;
     drawn = next;
+    const name = nameOf(next);
+    const from = places.get(name);
+    if (from !== undefined)
+      return seen[from + ((byId.size - from) % (seen.length - from))] as ReadonlySet<string>;
+    places.set(name, seen.length);
+    seen.push(next);
   }
   return drawn;
 }
+
+/** The drawn sections that are closed, each group looked at once: `isOpenIn` for all of them. */
+export function closedIn(
+  byId: Collected["byId"],
+  groups: Collected["groups"],
+  state: OpenState,
+  drawn: ReadonlySet<string>,
+): Set<string> {
+  const read = new Map<string, Group>();
+  const closed = new Set<string>();
+  for (const section of byId.values()) {
+    if (!drawn.has(section.id)) continue;
+    const { group: name } = section;
+    let open: boolean;
+    if (name === undefined) open = isOpenIn(section, groups, state, drawn);
+    else {
+      let group = read.get(name);
+      if (!group) {
+        const members = (groups.get(name) ?? []).filter((m) => drawn.has(m.id));
+        read.set(name, (group = groupOf(members, state)));
+      }
+      open = openInGroup(section, group, state);
+    }
+    if (!open) closed.add(section.id);
+  }
+  return closed;
+}
+
+/** Equal sets of ids give an equal string. */
+const nameOf = (set: ReadonlySet<string>) => JSON.stringify([...set].sort());

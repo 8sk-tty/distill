@@ -86,6 +86,9 @@ interface Done {
   node: CutNode | undefined;
 }
 
+/** A pattern that no rule names, for every place the rules say nothing about. */
+const UNRULED = "\0";
+
 /** Every pattern a rule names, and its ancestors: anywhere else the rules make no difference. */
 function ruledPatterns(rules: UnitRules): Set<string> {
   const out = new Set([""]);
@@ -155,7 +158,10 @@ export function boundValue(
       if (typeof out === "object" && out !== null) tallest = Math.max(tallest, 1 + height);
       return out;
     };
-    const under = (key: string) => (pattern === "" ? key : `${pattern}.${key}`);
+    // Below the last pattern a rule names no path matters, so none is built: it would grow with
+    // every level and key.
+    const under = (key: string) =>
+      !ruled.has(pattern) ? UNRULED : pattern === "" ? key : `${pattern}.${key}`;
 
     let out: unknown = v;
     if (Array.isArray(v)) {
@@ -272,6 +278,38 @@ export function inputIndex(gone: readonly number[] | undefined, index: number): 
   return index + low;
 }
 
+/** The unit paths as a tree; `unit` is the key in the unit map of the unit that sits here. */
+interface Place {
+  unit?: string;
+  under: Map<PropertyKey, Place>;
+}
+
+/**
+ * Units are only ever added, so the tree of a map is up to date while its size is. `keys` is kept
+ * open between calls: a map's iterator goes on to keys added later, unless it has reached the end.
+ */
+const places = new WeakMap<
+  ReadonlyMap<string, CutNode>,
+  { size: number; keys: Iterator<string>; root: Place }
+>();
+
+function placesOf(units: ReadonlyMap<string, CutNode>): Place {
+  let tree = places.get(units);
+  if (!tree)
+    places.set(units, (tree = { size: 0, keys: units.keys(), root: { under: new Map() } }));
+  for (; tree.size < units.size; tree.size++) {
+    const unit: string = tree.keys.next().value;
+    let place = tree.root;
+    for (const key of JSON.parse(unit) as (string | number)[]) {
+      let next = place.under.get(key);
+      if (!next) place.under.set(key, (next = { under: new Map() }));
+      place = next;
+    }
+    place.unit = unit;
+  }
+  return tree.root;
+}
+
 /**
  * `path`, into a document whose units were bounded, as a path into the input. `units` holds what
  * was removed from each unit, keyed by the JSON of the unit's path in the input.
@@ -283,11 +321,14 @@ export function writtenPath<T extends PropertyKey>(
   if (units.size === 0) return [...path];
   const out: T[] = [];
   let node: CutNode | undefined;
+  // Followed key by key: serialising every prefix of every path costs far more than the lookup.
+  let place: Place | undefined = placesOf(units);
   for (const key of path) {
-    node = units.get(JSON.stringify(out)) ?? node;
+    if (place?.unit !== undefined) node = units.get(place.unit) ?? node;
     const written = (typeof key === "number" ? inputIndex(node?.gone, key) : key) as T;
     out.push(written);
     node = node && childOf(node, written as string | number);
+    place = place?.under.get(written);
   }
   return out;
 }

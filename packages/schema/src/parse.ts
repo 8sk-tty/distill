@@ -638,17 +638,26 @@ function clip(message: string): string {
   return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
 }
 
-/** The dataset, filter or block a diagnostic is about: its path and a key to count by. */
-function unitOf(path: DiagnosticPath, blockId: string | undefined): [string, DiagnosticPath] {
+/**
+ * The dataset, filter or block a diagnostic is about: its path and a key to count by. `short` stands
+ * in for a string in the key: a dataset key or block id is as long as its writer made it.
+ */
+function unitOf(
+  path: DiagnosticPath,
+  blockId: string | undefined,
+  short: (text: string) => string,
+): [string, DiagnosticPath] {
+  const keyOf = (at: DiagnosticPath) =>
+    JSON.stringify(at.map((part) => (typeof part === "string" ? short(part) : part)));
   if (path[0] === "datasets" || path[0] === "filters") {
     const at = path.slice(0, 2);
-    return [JSON.stringify(at), at];
+    return [keyOf(at), at];
   }
   let end = path[0] === "root" ? 1 : Math.min(path.length, 1);
   while (path[0] === "root" && path[end] === "children" && typeof path[end + 1] === "number")
     end += 2;
   const at = path.slice(0, end);
-  return [blockId === undefined ? JSON.stringify(at) : JSON.stringify(blockId), at];
+  return [blockId === undefined ? keyOf(at) : short(blockId), at];
 }
 
 /**
@@ -666,8 +675,14 @@ function capDiagnostics(ctx: Ctx): Diagnostic[] {
   }
   const groups = new Map<string, Group>();
   const out: Diagnostic[] = [];
+  const numbers = new Map<string, string>();
+  const short = (text: string) => {
+    let number = numbers.get(text);
+    if (number === undefined) numbers.set(text, (number = `#${numbers.size}`));
+    return number;
+  };
   const groupOf = (code: DiagnosticCode, path: DiagnosticPath, blockId?: string): Group => {
-    const [unit, at] = unitOf(path, blockId);
+    const [unit, at] = unitOf(path, blockId, short);
     const key = `${code} ${unit}`;
     let group = groups.get(key);
     if (!group) {
@@ -795,10 +810,21 @@ function isNewerWhenIssue(raw: unknown, issue: Issue, its: readonly Issue[]): bo
   const [top, index, key] = issue.path;
   if (top !== "when" || issue.path.length !== 3) return false;
   if (key === "op") return isUnknownEnumValue(raw, issue);
-  return (
-    key === "value" &&
-    its.some((o) => o.path[1] === index && o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
-  );
+  return key === "value" && newerWhenOps(raw, its).has(index as PropertyKey);
+}
+
+/** The conditions of one `when` whose `op` is a newer one, found once for all its issues. */
+const newerOps = new WeakMap<readonly Issue[], Set<PropertyKey | undefined>>();
+
+function newerWhenOps(raw: unknown, its: readonly Issue[]): Set<PropertyKey | undefined> {
+  let found = newerOps.get(its);
+  if (!found) {
+    found = new Set(
+      its.filter((o) => o.path[2] === "op" && isNewerWhenIssue(raw, o, its)).map((o) => o.path[1]),
+    );
+    newerOps.set(its, found);
+  }
+  return found;
 }
 
 /**
@@ -1033,6 +1059,21 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): voi
 }
 
 /**
+ * `schema.safeParse`, except that too many invalid values are one issue rather than an exception:
+ * Zod passes the issues of a nested list or record as call arguments, which the engine limits.
+ */
+function safely<T>(schema: z.ZodType<T>, value: unknown): z.ZodSafeParseResult<T> {
+  try {
+    return schema.safeParse(value);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    const message = "has too many invalid values to check";
+    const issues = [{ code: "custom", path: [], message }];
+    return { success: false, error: { issues } } as unknown as z.ZodSafeParseResult<T>;
+  }
+}
+
+/**
  * Validates one unit (block, dataset, filter...) with the strict schema.
  * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
  * Strict mode accepts nothing that the strict schema rejects.
@@ -1054,7 +1095,7 @@ function validateUnit<T>(
   let cloned = false;
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 4; attempt++) {
-    const r = schema.safeParse(current);
+    const r = safely(schema, current);
     if (r.success) {
       result.ok = true;
       result.data = r.data;
@@ -1113,7 +1154,7 @@ function validateUnit<T>(
             isUnknownEnumValue(current, i)),
       ),
     }));
-    result.dropped.push(...batch);
+    for (const entry of batch) result.dropped.push(entry);
     for (const [n, { repair }] of [...entries.entries()].reverse()) {
       makeWritable(current, repair.path, copied);
       if (repair.action !== "delete") setAt(current, repair.path, repair.value);
@@ -1188,7 +1229,7 @@ function parseMeta(ctx: Ctx, raw: unknown, found: CutNode | undefined): Meta {
   const current: Record<string, unknown> = { ...raw };
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 8; attempt++) {
-    const r = metaSchema.safeParse(current);
+    const r = safely(metaSchema, current);
     if (r.success) return r.data;
     // A field that a cut left incomplete goes without a second diagnostic.
     const silent = new Set(
@@ -1305,7 +1346,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${unknownKeys.join(", ")}`);
   const out: DocumentTheme = {};
   if (raw.palette !== undefined) {
-    const r = paletteSchema.safeParse(raw.palette);
+    const r = safely(paletteSchema, raw.palette);
     if (r.success) out.palette = r.data;
     else if (!limitBehind(found, r.error.issues, ["palette"])) {
       report(
@@ -1317,7 +1358,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     }
   }
   if (raw.colorScheme !== undefined) {
-    const r = colorSchemeSchema.safeParse(raw.colorScheme);
+    const r = safely(colorSchemeSchema, raw.colorScheme);
     if (r.success) out.colorScheme = r.data;
     else
       report(
@@ -1676,9 +1717,26 @@ function lostConditions(written: unknown, bounded: unknown): number {
  */
 function dropMalformedDefault(raw: unknown): unknown {
   if (!isPlainObject(raw) || raw.defaultValue === undefined) return raw;
-  if (filterValueSchema.safeParse(raw.defaultValue).success) return raw;
+  if (safely(filterValueSchema, raw.defaultValue).success) return raw;
   const { defaultValue: _ignored, ...rest } = raw;
   return rest;
+}
+
+/**
+ * A custom block's schema is the host's code: one that throws fails its own block like an invalid
+ * value. Only its `safeParse` is caught, so errors of this library are not swallowed.
+ */
+function guarded(schema: z.ZodType): z.ZodType {
+  const safeParse = (value: unknown) => {
+    try {
+      return schema.safeParse(value);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      const message = `the props schema threw: ${reason}`;
+      return { success: false, error: { issues: [{ code: "custom", path: [], message }] } };
+    }
+  };
+  return { safeParse } as unknown as z.ZodType;
 }
 
 /** Semantic checks over the filters (ADR 0002 D-5). */
@@ -2106,7 +2164,7 @@ function walk(
         `Custom block "${name}" is not registered`,
       );
     }
-    const p = def && validateUnit(def.props, data.props, ctx.strict, "none");
+    const p = def && validateUnit(guarded(def.props), data.props, ctx.strict, "none");
     if (p && !p.ok) {
       const limit = limitBehind(found, p.issues, ["props"]);
       if (limit)
@@ -3413,7 +3471,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     if (value === undefined) delete envelope[key];
     else envelope[key] = value;
   }
-  const env = envelopeSchema.safeParse(envelope);
+  const env = safely(envelopeSchema, envelope);
   if (!env.success) {
     for (const i of env.error.issues) {
       if (i.code === "unrecognized_keys") continue;
