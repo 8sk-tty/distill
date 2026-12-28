@@ -307,6 +307,23 @@ describe("maxTableCells", () => {
     expect(cells({ transform: { limit: 1 } })).toBe(4);
   });
 
+  test("counts the columns of transform.pick when the table names none", () => {
+    const transform = { pick: ["sales"] };
+    expect(cells({ transform })).toBe(4);
+    expect(cells({ transform, props: { columns: [] } })).toBe(4);
+    expect(cells({ transform: { pick: [] } })).toBe(8);
+  });
+
+  test("counts the transform written in the template of a repeat", () => {
+    // 3 regions × (header + 1 row) of 1 cell.
+    const template = table("t", { transform: { limit: 1, pick: ["sales"] } });
+    const input = doc({ d: inline(9, 3) }, [repeat("a", template)]);
+    expect(codes(limited(input, { maxTableCells: 6 }).diagnostics)).toEqual([]);
+    expect(codes(limited(input, { maxTableCells: 5 }).diagnostics)).toEqual([
+      "table_cells_limit_exceeded",
+    ]);
+  });
+
   test("a value written twice in a repeat draws its rows twice", () => {
     const input = doc({ d: inline(4, 1) }, [repeat("a", table("t"), { values: ["r0", "r0"] })]);
     expect(codes(limited(input, { maxTableCells: 20 }).diagnostics)).toEqual([]);

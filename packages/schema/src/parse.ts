@@ -2374,13 +2374,13 @@ function limitCharts(ctx: Ctx, root: BlockNode, replicasOf: ReplicasOf): BlockNo
 }
 
 /**
- * The cells of one row at most: the columns drawn (no `columns`, or none that exists, draws them
- * all), the sparklines, and what an expanded row adds on paper.
+ * The cells of one row at most: the columns drawn (no `columns`, or none that exists, draws those a
+ * non-empty `transform.pick` leaves, else all), the sparklines, and what an expanded row adds on paper.
  */
-function cellsPerRow(table: Pick<TableBlock, "props">, dataset: Dataset): number {
+function cellsPerRow(table: Pick<TableBlock, "props" | "transform">, dataset: Dataset): number {
   const { columns, sparklines, rowDetail } = table.props ?? {};
   return (
-    (columns?.length || dataset.columns.length) +
+    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
     (sparklines?.length ?? 0) +
     (rowDetail?.print === "expanded" ? rowDetail.columns.length : 0)
   );
@@ -2409,9 +2409,10 @@ function limitTableCells(
     const columns = cellsPerRow(table, dataset);
     if (tables === 0 || columns === 0) return undefined;
     const known = dataset.type === "inline";
+    // Of the table itself: a repeat has no transform, its template has.
     const rows = Math.min(
       known ? dataset.rows.length : Infinity,
-      block.transform?.limit ?? Infinity,
+      table.transform?.limit ?? Infinity,
     );
     // The replicas of a repeat share the rows of an inline dataset, unless a value is written twice.
     const values = block.type === "repeat" ? block.props.values : undefined;
