@@ -180,6 +180,19 @@ describe("sortRows (comparator)", () => {
     expect(out.rows).toBe(rows);
   });
 
+  test("any string is a value of a string column, whatever it spells", () => {
+    const rows: Row[] = [
+      { id: "a", s: "zulu" },
+      { id: "b", s: "mismatch" },
+      { id: "c", s: "alpha" },
+    ];
+    const out = sortRows(rows, cols(["id", "string"], ["s", "string"]), [
+      { field: "s", dir: "asc" },
+    ]);
+    expect(ids(out.rows)).toEqual(["c", "b", "a"]);
+    expect(out.mismatchColumns).toEqual([]);
+  });
+
   test("50k rows sort once, quickly enough", () => {
     const rows: Row[] = Array.from({ length: 50_000 }, (_, i) => ({
       id: `r${i}`,
