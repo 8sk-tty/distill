@@ -856,3 +856,26 @@ describe("maxSlides", () => {
     expect(v.text()).toContain(cut(2));
   });
 });
+
+// Already what the table blocks do with `print.maxRows`; kept so a lowered one stays visible.
+describe("print.maxRows lowered by maxTableCells", () => {
+  const rows = Array.from({ length: 300 }, (_, i) => ({ region: `r${i}`, sales: i, cost: i }));
+  const long = doc([{ id: "t", type: "table", dataset: "api", props: {} }], {
+    ...inlineDataset,
+    rows,
+  });
+  // Three columns: the header and the 200 rows on screen take 603 cells; 10 more rows print.
+  const limits = { maxTableCells: 633 };
+  const omitted = interpolate(MESSAGES.omittedRows, { count: "90" });
+
+  test.each([
+    { target: "print" },
+    { mode: "slides", state: { slide: 99, switch: {}, sort: {} } }, // the last slide
+    { mode: "slides", target: "print" },
+  ] as const)("says how many rows are left out: %j", async (view) => {
+    const v = await mount({ document: long, limits, ...view });
+    expect(v.text()).toContain(omitted);
+    expect(v.text()).toContain("r209");
+    expect(v.text()).not.toContain("r210");
+  });
+});
