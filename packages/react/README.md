@@ -855,7 +855,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxCharts` | 300 | チャート（`repeat` の中は複製の数だけ数える） | 後ろのチャートを代替表示 | `charts_limit_exceeded` |
 | `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
 | `maxTotalReplicas` | 2,000 | 文書のすべての `repeat` が作る複製の合計 | 残りの数まで `max` を下げる。残りが無ければ `repeat` を代替表示 | `replicas_limit_exceeded` |
-| `maxTableCells` | 500,000 | 文書のすべての表が描きうるセルの合計（画面は 1 つの表につき先頭 200 行まで、印刷は `print.maxRows` まで） | 印刷する行を減らす。画面の分も入らない表は代替表示 | `table_cells_limit_exceeded` |
+| `maxTableCells` | 250,000 | 文書のすべての表が描きうるセルの合計（画面は 1 つの表につき先頭 200 行まで、印刷は `print.maxRows` まで） | 印刷する行を減らす。画面の分も入らない表は代替表示 | `table_cells_limit_exceeded` |
 | `maxSeriesPerChart` | 500 | 1 つのチャートの系列 | そのチャートを代替表示 | `chart_series_limit_exceeded` |
 | `maxSlides` | 1,000 | スライド（画面と印刷で同じ） | 先頭から上限までを出し、知らせを付ける | `slides_limit_exceeded` |
 
