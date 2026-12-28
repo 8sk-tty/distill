@@ -58,13 +58,21 @@ test.describe("tables as cards at 390 px", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a grouped table shows each group's value as a heading between its cards", async ({
+  test("a grouped table shows each group's value and subtotals as a heading between its cards", async ({
     page,
   }) => {
     const grouped = block(page, "grouped");
     await expect(grouped.locator("[data-distill-card]").first()).toBeVisible();
     const headings = grouped.locator("[data-distill-group-heading]");
-    await expect(headings).toHaveText(["east", "north", "south", "west"]);
+    await expect(headings.locator("> div")).toHaveText(["east", "north", "south", "west"]);
+    // The subtotals the document wrote, one line per column that has them.
+    for (const [i, lines] of [
+      ["Sales$2,000", "Cost$700"],
+      ["Sales$600", "Cost$150"],
+      ["Sales$300", "Cost$310"],
+      ["Sales$1,350", "Cost$630"],
+    ].entries())
+      await expect(headings.nth(i).locator("dl > *")).toHaveText(lines);
     // Headings and cards are siblings of one list, in order: the first thing in the list is a heading.
     const first = await grouped
       .locator("ul")
