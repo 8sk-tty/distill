@@ -28,11 +28,19 @@ type Match = { count: number; row: Row };
 /** One column, read once: its cells, and for each value the places of the rows that hold it. */
 type Column = { cells: unknown[]; places: Map<unknown, number[]> };
 
-type RowIndex = Map<readonly Row[], Map<string, Column>>;
+type RowIndex = Map<
+  readonly Row[],
+  { columns: Map<string, Column>; matches: Map<string, Match | undefined> }
+>;
+
+function entryOf(index: RowIndex, rows: readonly Row[]) {
+  let entry = index.get(rows);
+  if (!entry) index.set(rows, (entry = { columns: new Map(), matches: new Map() }));
+  return entry;
+}
 
 function columnOf(index: RowIndex, rows: readonly Row[], name: string): Column {
-  let columns = index.get(rows);
-  if (!columns) index.set(rows, (columns = new Map()));
+  const { columns } = entryOf(index, rows);
   let column = columns.get(name);
   if (!column) {
     column = { cells: [], places: new Map() };
@@ -48,8 +56,22 @@ function columnOf(index: RowIndex, rows: readonly Row[], name: string): Column {
   return column;
 }
 
-/** Only the rows of the rarest value of `where` are compared, and no cell is read a second time. */
+/** `find`, once for each `where` of some rows, however many claims share it. */
 function matchOf(
+  index: RowIndex,
+  rows: readonly Row[],
+  where: readonly (readonly [string, unknown])[],
+): Match | undefined {
+  const { matches } = entryOf(index, rows);
+  const key = JSON.stringify([...where].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  if (matches.has(key)) return matches.get(key);
+  const match = find(index, rows, where);
+  matches.set(key, match);
+  return match;
+}
+
+/** Only the rows of the rarest value of `where` are compared, and no cell is read a second time. */
+function find(
   index: RowIndex,
   rows: readonly Row[],
   where: readonly (readonly [string, unknown])[],
