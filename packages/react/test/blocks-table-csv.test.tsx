@@ -624,3 +624,16 @@ describe("csv: formula guard", () => {
     expect(csv).toBe(`${BOM}id,v,n\r\nx,"a; b\nc\td",1\r\n`);
   });
 });
+
+describe("csv: a long run of line breaks", () => {
+  test("is read once, not once per break", () => {
+    const value = `a${"\n".repeat(100_000)}b;${" ".repeat(100_000)}=1`;
+    const start = performance.now();
+    const written = toCsv(
+      [{ key: "a" }, { key: "b" }].map((c) => ({ ...c, type: "string" }) as const),
+      [{ a: "x", b: value }],
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(written).toContain(`b;'${" ".repeat(100_000)}=1`);
+  });
+});

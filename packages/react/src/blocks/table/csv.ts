@@ -7,13 +7,16 @@ const BOM = "\uFEFF";
 // full-width ＝ ＋ － ＠, the small ﹦ ﹢ ﹣ ﹫ and the minus sign −, because Japanese spreadsheet input
 // can treat them as formulas.
 const SIGNS = "=+\\-@\\uFF1D\\uFF0B\\uFF0D\\uFF20\\uFE66\\uFE62\\uFE63\\uFE6B\\u2212";
-const FORMULA_START = new RegExp(`^[${SIGNS}\\t\\r\\n]`);
+export const FORMULA_START = new RegExp(`^[${SIGNS}\\t\\r\\n]`);
 // A reader that splits on `;`, tab or line breaks only does not see the quote of a later field, so
 // there a new cell can start inside the value. Blanks may be skipped, and `""=1` reads as `=1`.
-const INNER_FORMULA_START = new RegExp(
-  `[;\\t\\r\\n](?=[\\s\\p{Cc}\\u200B-\\u200D\\u2060"]*[${SIGNS}])`,
+// The first group is a delimiter and the blanks after it (more delimiters among them), the second a
+// formula sign if one follows. Each run is matched once, so a long one takes linear time.
+export const INNER_RUN = new RegExp(
+  `([;\\t\\r\\n][\\s\\p{Cc}\\u200B-\\u200D\\u2060"]*)([${SIGNS}])?`,
   "gu",
 );
+const DELIMITERS = /[;\t\r\n]/g;
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.
 const NEEDS_QUOTES = /[",;\t\r\n]/;
@@ -41,7 +44,11 @@ export interface CsvFile {
 function field(value: string | number | boolean, first: boolean): string {
   let text = String(value);
   if (typeof value === "string") {
-    if (!first) text = text.replace(INNER_FORMULA_START, "$&'");
+    if (!first) {
+      text = text.replace(INNER_RUN, (all, run: string, sign: string | undefined) =>
+        sign === undefined ? all : run.replace(DELIMITERS, "$&'") + sign,
+      );
+    }
     if (FORMULA_START.test(value)) text = `'${text}`;
   }
   return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
