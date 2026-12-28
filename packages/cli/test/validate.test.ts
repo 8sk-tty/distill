@@ -662,7 +662,7 @@ describe("limits that add up over the document", () => {
     datasets: { d: { type: "inline", columns, rows } },
     root: { id: "root", type: "grid", children: [chart, ...repeats, ...tables] },
   });
-  const expected = [
+  const expected: Diagnostic["code"][] = [
     "chart_series_limit_exceeded",
     "replicas_limit_exceeded",
     "table_cells_limit_exceeded",
@@ -677,6 +677,8 @@ describe("limits that add up over the document", () => {
     expect(new Set(strict.first.diagnostics.map((d) => d.severity))).toEqual(new Set(["error"]));
     const tolerant = validateJson(["--tolerant", "-"], text);
     expect(tolerant.exitCode).toBe(0);
-    expect(new Set(tolerant.first.diagnostics.map((d) => d.severity))).toEqual(new Set(["warning"]));
+    expect(new Set(tolerant.first.diagnostics.map((d) => d.severity))).toEqual(
+      new Set(["warning"]),
+    );
   });
 });

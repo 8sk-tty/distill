@@ -3,15 +3,12 @@
 import { describe, expect, test } from "bun:test";
 import { filtersWithOptions } from "../src/filter-choices.ts";
 import { resolveDatasetFilters } from "../src/filter-resolve.ts";
-import {
-  getInitialQueries,
-  type ParsedDocument,
-  safeParseDocument,
-} from "../src/index.ts";
+import { getInitialQueries, type ParsedDocument, safeParseDocument } from "../src/index.ts";
 
 type Json = any; // oxlint-disable-line typescript/no-explicit-any -- documents are edited freely here
 
-const range = <T>(n: number, of: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => of(i));
+const range = <T>(n: number, of: (i: number) => T): T[] =>
+  Array.from({ length: n }, (_, i) => of(i));
 const values = range(1_000, (i) => `v${i}`);
 
 const columns = [

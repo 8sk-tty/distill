@@ -820,9 +820,7 @@ function newerWhenOps(raw: unknown, its: readonly Issue[]): Set<PropertyKey | un
   let found = newerOps.get(its);
   if (!found) {
     found = new Set(
-      its
-        .filter((o) => o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
-        .map((o) => o.path[1]),
+      its.filter((o) => o.path[2] === "op" && isNewerWhenIssue(raw, o, its)).map((o) => o.path[1]),
     );
     newerOps.set(its, found);
   }

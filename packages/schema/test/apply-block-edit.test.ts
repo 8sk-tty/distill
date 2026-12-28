@@ -545,6 +545,6 @@ describe("applyBlockEdit: only what the parser draws", () => {
       if (!r.ok) throw new Error(r.reason);
       const [first, second] = (r.document as { root: { children: Obj[] } }).root.children;
       expect(first).toEqual(hidden);
-      expect((second?.props as Obj).body).toBe("fixed");
+      expect((second as Obj & { props: Obj }).props.body).toBe("fixed");
     });
 });
