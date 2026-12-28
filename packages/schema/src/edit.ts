@@ -7,6 +7,7 @@
 // (refs, `x-*`, unknown keys) are left out of that check, so they cannot make an edit fail.
 import type { ApplyBlockEditResult, BlockEdit } from "./block-edit.ts";
 import { calloutPropsSchema, insightPropsSchema } from "./blocks/props.ts";
+import { CONTAINER_TYPES } from "./blocks/schemas.ts";
 import { MAX_NESTING_DEPTH } from "./parse.ts";
 
 type Obj = Record<string, unknown>;
@@ -47,10 +48,16 @@ function set(o: Obj, key: string | number, value: unknown): void {
 
 type Step = string | number;
 
-/** The keys from the document to the first block with `id`, in document order, or undefined. */
+const CONTAINERS: ReadonlySet<unknown> = new Set(CONTAINER_TYPES);
+
+/**
+ * The keys from the document to the first block with `id`, in document order, or undefined. Only
+ * containers are descended into, as in the parser: "children" of another block is never drawn.
+ */
 function locate(node: unknown, id: string, depth: number, path: Step[]): Step[] | undefined {
   if (!isObject(node)) return undefined;
   if (node.id === id) return path;
+  if (!CONTAINERS.has(node.type)) return undefined;
   const children = node.children;
   if (!Array.isArray(children) || depth >= MAX_NESTING_DEPTH) return undefined;
   for (let i = 0; i < children.length; i++) {
@@ -138,7 +145,7 @@ function planEdit(
       return undefined;
     original = { summary: props.summary };
     for (const key of ["highlights", "concerns", "format"] as const)
-      if (key in props) set(original, key, props[key]);
+      if (Object.hasOwn(props, key)) set(original, key, props[key]);
     originalSize =
       typeof props.summary === "string"
         ? sizeOf(props.summary, itemsOf(props.highlights), itemsOf(props.concerns))
@@ -153,7 +160,7 @@ function planEdit(
     if (body.body === "" || length(body.body) > CALLOUT_BODY_MAX) return "invalid";
     if (props.body === body.body) return undefined;
     original = { body: props.body };
-    if ("format" in props) set(original, "format", props.format);
+    if (Object.hasOwn(props, "format")) set(original, "format", props.format);
     originalSize = typeof props.body === "string" ? length(props.body) : 0;
     next.body = body.body;
   }
@@ -173,7 +180,7 @@ function written(type: "insight" | "callout", props: Obj): Obj {
       ? ["summary", "highlights", "concerns", "format", "reviewStatus", "original"]
       : ["body", "format", "reviewStatus", "original"];
   const probe: Obj = {};
-  for (const key of keys) if (key in props) set(probe, key, props[key]);
+  for (const key of keys) if (Object.hasOwn(props, key)) set(probe, key, props[key]);
   return probe;
 }
 
@@ -190,7 +197,7 @@ function restore(type: "insight" | "callout", props: Obj): Obj | undefined {
   const keys =
     type === "insight" ? ["summary", "highlights", "concerns", "format"] : ["body", "format"];
   for (const key of keys) {
-    if (key in original) set(next, key, original[key]);
+    if (Object.hasOwn(original, key)) set(next, key, original[key]);
     else delete next[key];
   }
   next.reviewStatus = "ai";
