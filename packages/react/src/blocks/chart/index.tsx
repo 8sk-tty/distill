@@ -202,17 +202,24 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const hidden = useStableArray<string>(
     singleSeries || legend === "none" ? NOTHING_HIDDEN : hiddenSeries,
   );
+  const internals = useContext(InternalsContext);
+  // Over the limit nothing is cut off or thinned out: the whole figure gives way (m9.md 3.4). Decided from the counts
+  // alone, before anything is made from the rows (m10-rc3.md 2.4): no series rows, axes, marks, slices or grid.
+  const points = sourceRows.length * (isPie ? 1 : cp.series.length);
+  const tooManyPoints =
+    points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart);
   // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
-  const plan = planSeries({ cp, hidden, columns });
+  const plan = planSeries({ cp: tooManyPoints ? { ...cp, series: [] } : cp, hidden, columns });
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
   const chartRows = useMemo(() => {
+    if (tooManyPoints) return [];
     const rows = toChartRows(sourceRows, cp.x, fields);
     // A stacked line adds up the lines that are drawn on its axis, so switching one off re-stacks the rest.
     return withLineStacks(rows, plan.lineStackGroups);
-  }, [sourceRows, cp.x, fields.join("\u0000"), JSON.stringify(plan.lineStackGroups)]);
+  }, [sourceRows, cp.x, fields.join("\u0000"), JSON.stringify(plan.lineStackGroups), tooManyPoints]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
   // Reference lines and annotations that are drawn, and the annotations that match nothing (pie / donut have none).
-  const planned = isPie
+  const planned = isPie || tooManyPoints
     ? { referenceLines: [], annotations: [], anchorAxis: "primary" as const, unmatched: [] }
     : planMarks({ cp, series: plan, rows: chartRows, totals: totalsOf(block.props, sourceRows) });
   // A narrow screen draws numbers in the figure and the text in a list below it; print and wider tiers draw the text.
@@ -226,7 +233,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // pie / donut: one slice per row with a value above 0 (the rest is not drawn); the legend lists these.
   const pieSeries = cp.series[0];
   const pie =
-    isPie && pieSeries !== undefined
+    isPie && pieSeries !== undefined && !tooManyPoints
       ? buildPieSlices({
           columns,
           rows: sourceRows,
@@ -252,7 +259,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     if (d !== undefined) diagnose(d);
   }, [blockId, pieSkipped, diagnose]);
   // A funnel reports its own rows that are no stage; with no stage above 0 there is nothing to draw.
-  const funnelKey = cp.chartType === "funnel" ? cp.series[0]?.field : undefined;
+  const funnelKey =
+    cp.chartType === "funnel" && !tooManyPoints ? cp.series[0]?.field : undefined;
   useEffect(() => {
     if (funnelKey === undefined) return;
     const d = funnelSkippedDiagnostic(blockId, sourceRows, funnelKey);
@@ -269,16 +277,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const allHidden = isPie
     ? pie.slices.length > 0 && drawnSlices.length === 0
     : isAllHidden(fields, hidden);
-  const internals = useContext(InternalsContext);
-  // Over the limit nothing is cut off or thinned out: the whole figure gives way (m9.md 3.4).
-  const points = sourceRows.length * (isPie ? 1 : cp.series.length);
   const decision = decideChartView({
     chartType: cp.chartType,
     supported: adapter !== undefined,
     data,
     allHidden,
-    nothingToDraw: (isPie && pie.slices.length === 0) || noStage,
-    tooManyPoints: points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart),
+    // with no slice made over the limit, "no slice" says nothing about the rows
+    nothingToDraw: (isPie && !tooManyPoints && pie.slices.length === 0) || noStage,
+    tooManyPoints,
   });
   const overPoints = decision.view === "too-many-points";
   useEffect(() => {
@@ -354,11 +360,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const resolvedSeries = useMemo(
     () =>
       cp.series.map((s, i) => {
-        const spec = seriesFormatOf(cp, columns, s.field);
+        // no value is written over the limit, so no format is looked up
+        const spec = tooManyPoints ? undefined : seriesFormatOf(cp, columns, s.field);
         const label = seriesLabels[i] ?? s.field;
         return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
       }),
-    [stableFormat, fieldsKey],
+    [stableFormat, fieldsKey, tooManyPoints],
   );
   const extra = useMemo(
     () =>
@@ -382,7 +389,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const valueKey = cp.series[0]?.field;
   let minWidth: number | undefined;
   let drawHeight = screenHeight;
-  if (printSize === undefined && rowField !== undefined && valueKey !== undefined) {
+  if (printSize === undefined && rowField !== undefined && valueKey !== undefined && !tooManyPoints) {
     const grid = heatmapGrid(sourceRows, cp.x, rowField.key, valueKey);
     minWidth = heatmapMinWidth(
       grid.xs.length,
