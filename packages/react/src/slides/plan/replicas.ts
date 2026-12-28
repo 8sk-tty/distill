@@ -26,6 +26,11 @@ export function replicaTitle(
   return format && column ? format(value, column) : String(value);
 }
 
+type Expansion = { replicas: SlideReplica[]; omitted: number };
+
+/** The last expansion of a repeat and what it was made from: a plan asks for it once per probe. */
+const expansions = new WeakMap<OkBlockNode, { from: readonly unknown[]; result: Expansion }>();
+
 /**
  * Undefined when the replicas are not known: a url dataset without `values` whose `rows` have not
  * arrived, or a dataset that is not usable. `ids`: every id written in the document.
@@ -36,14 +41,18 @@ export function slideReplicas(
   ids: ReadonlySet<string>,
   rows?: (datasetId: string) => readonly Record<string, unknown>[] | undefined,
   format?: PlanInput["formatCell"],
-): { replicas: SlideReplica[]; omitted: number } | undefined {
+): Expansion | undefined {
   const block = node.block as RepeatNodeBlock;
   const entry = datasets?.[block.dataset!];
   if (entry?.status !== "ok") return undefined;
-  const expansion = expandRepeat(block, entry.dataset, rows?.(block.dataset!));
+  const read = rows?.(block.dataset!);
+  const from = [entry.dataset, read, ids, format];
+  const last = expansions.get(node);
+  if (last && last.from.every((value, i) => value === from[i])) return last.result;
+  const expansion = expandRepeat(block, entry.dataset, read);
   if (expansion === "pending") return undefined;
   const template = replicaBlock(block);
-  return {
+  const result: Expansion = {
     omitted: expansion.omitted,
     replicas: expansion.replicas.map((replica) => ({
       ...replica,
@@ -59,4 +68,6 @@ export function slideReplicas(
       },
     })),
   };
+  expansions.set(node, { from, result });
+  return result;
 }
