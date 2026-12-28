@@ -45,6 +45,7 @@ const RENDERER_CODES = [
   "dataset_rows_truncated",
   "string_too_long",
   "chart_points_limit_exceeded",
+  "slides_limit_exceeded",
   "markdown_too_complex",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [

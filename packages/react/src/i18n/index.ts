@@ -168,6 +168,10 @@ export const messages: Record<"ja" | "en", Messages> = {
     chartLimit: "グラフの数が上限を超えたため、表示していません",
     chartTooManyPoints:
       "データの点が多すぎるため、グラフを表示していません。フィルタで絞り込むと表示できる場合があります",
+    chartTooManySeries: "系列が多すぎるため、グラフを表示していません",
+    tableLimit: "表の量が上限を超えたため、表示していません",
+    repeatLimit: "繰り返しの数が上限を超えたため、表示していません",
+    slidesTruncated: "スライドが多いため、先頭の {count} 枚だけを表示しています",
   },
   en: {
     loading: "Loading",
@@ -329,6 +333,10 @@ export const messages: Record<"ja" | "en", Messages> = {
     chartLimit: "Not shown: the document has too many charts",
     chartTooManyPoints:
       "Not shown: this chart has too many data points. Filtering the data may bring it back",
+    chartTooManySeries: "Not shown: this chart has too many series",
+    tableLimit: "Not shown: the tables of the document are too large",
+    repeatLimit: "Not shown: the document has too many repeated blocks",
+    slidesTruncated: "Too many slides. Slides shown, from the first: {count}",
   },
 };
 

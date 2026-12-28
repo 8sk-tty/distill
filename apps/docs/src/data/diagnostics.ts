@@ -157,6 +157,18 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     "上限より後のグラフは「グラフの数が上限を超えたため、表示していません」になる",
   ),
+  replicas_limit_exceeded: forward(
+    "semantic",
+    "残りの数まで `max` を下げる。残りが無ければ「繰り返しの数が上限を超えたため、表示していません」になる",
+  ),
+  chart_series_limit_exceeded: forward(
+    "semantic",
+    "そのグラフは「系列が多すぎるため、グラフを表示していません」になる",
+  ),
+  table_cells_limit_exceeded: forward(
+    "semantic",
+    "印刷する行を減らす。画面の分も入らない表は「表の量が上限を超えたため、表示していません」になる",
+  ),
   diagnostics_truncated: row(
     "semantic",
     ["error", "warning"],
@@ -203,6 +215,7 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   table_group_ref_limited: renderer("見出し行と小計を出さない"),
   table_subtotal_unmatched: renderer("その小計を出さない"),
   repeat_truncated: renderer("上限の件数だけを並べる"),
+  slides_limit_exceeded: renderer("先頭の上限の枚数だけを出し、知らせを付ける"),
   markdown_too_complex: renderer("装飾せずに、全文をそのまま表示する"),
 
   // Renderer: its props

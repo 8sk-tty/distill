@@ -263,4 +263,13 @@ export interface Messages {
   chartLimit: string;
   /** In place of a chart with more than `maxPointsPerChart` points. */
   chartTooManyPoints: string;
+  // ----- 1.0: limits that add up over the document (m10-rc3.md §2) -----
+  /** In place of a chart with more than `maxSeriesPerChart` series. */
+  chartTooManySeries: string;
+  /** In place of a table after `maxTableCells`. */
+  tableLimit: string;
+  /** In place of a `repeat` after `maxTotalReplicas`. */
+  repeatLimit: string;
+  /** When the slides end at `maxSlides`. `{count}` is how many are shown. */
+  slidesTruncated: string;
 }

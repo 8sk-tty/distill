@@ -413,7 +413,12 @@ describe("what the parser cut", () => {
     }
   });
 
-  test("a chart over maxCharts says so", async () => {
+  test.each([
+    ["charts_limit_exceeded", "chartLimit"],
+    ["chart_series_limit_exceeded", "chartTooManySeries"],
+    ["table_cells_limit_exceeded", "tableLimit"],
+    ["replicas_limit_exceeded", "repeatLimit"],
+  ] as const)("a block that fell back for %s says so", async (reason, message) => {
     const restore = parsedAs((d) => ({
       root: {
         ...(d.root as schema.OkBlockNode),
@@ -421,7 +426,7 @@ describe("what the parser cut", () => {
           {
             status: "invalid",
             path: "root.children.0",
-            reason: "charts_limit_exceeded",
+            reason,
             message: "",
             id: "chart",
             type: "chart",
@@ -431,7 +436,7 @@ describe("what the parser cut", () => {
     }));
     const v = await mount({ document: doc([chart(["sales"])], inlineDataset) });
     restore();
-    expect(v.text()).toContain(MESSAGES.chartLimit);
+    expect(v.text()).toContain(MESSAGES[message]);
     expect(v.text()).not.toContain(MESSAGES.invalidBlock);
   });
 });

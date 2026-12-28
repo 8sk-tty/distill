@@ -120,6 +120,8 @@ const M9_KEYS = [
   "chartTooManyPoints",
 ];
 
+const M10_KEYS = ["chartTooManySeries", "tableLimit", "repeatLimit", "slidesTruncated"];
+
 /** Placeholders each template must carry (the renderer fills these). */
 const PLACEHOLDERS: Record<string, string[]> = {
   legendToggle: ["name"],
@@ -138,6 +140,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
   retryBlock: ["title"],
   rowsTruncated: ["count"],
   blocksTruncated: ["count"],
+  slidesTruncated: ["count"],
   filtersDropped: ["count"],
 };
 
@@ -191,7 +194,7 @@ describe("messages coverage", () => {
 
   test("the M8 keys exist in the interface", () => {
     for (const key of M8_KEYS) expect(keys, key).toContain(key);
-    for (const key of M9_KEYS) expect(keys, key).toContain(key);
+    for (const key of [...M9_KEYS, ...M10_KEYS]) expect(keys, key).toContain(key);
   });
 
   test("templates carry the placeholders the renderer will fill", () => {

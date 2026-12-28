@@ -342,6 +342,7 @@ export type RendererDiagnosticCode =
   | "dataset_rows_truncated" // a url dataset returned more rows than the limits → the first ones are used
   | "string_too_long" // a cell of a url dataset over `maxStringLength` → null
   | "chart_points_limit_exceeded" // rows × series over `maxPointsPerChart` → a notice instead of the chart
+  | "slides_limit_exceeded" // more slides than `maxSlides` → the first ones are shown
   | "markdown_too_complex"; // text too long or too nested to format → shown in full, undecorated
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
