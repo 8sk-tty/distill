@@ -80,6 +80,8 @@ function drawn(
   target: "screen" | "print",
   switchState: DistillState["switch"] | undefined,
   filters: DistillState["filters"],
+  /** The children each switch draws, shared by the refs of one call: the rest of the input is the same. */
+  shown: Map<BlockNode, ReadonlySet<BlockNode>>,
 ): boolean {
   const isStatic = isStaticOutput(mode, target);
   for (const [i, node] of chain.entries()) {
@@ -88,18 +90,23 @@ function drawn(
     if (node.block.type !== "switch") continue;
     const next = chain[i + 1];
     if (!next) continue;
-    const id = node.block.id;
-    const output = resolveSwitch({
-      childNodes: visibleNodes(node.children, mode, tier, filters),
-      allChildren: node.children,
-      mode,
-      tier,
-      isStatic,
-      values: filters,
-      props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
-      stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
-    });
-    if (!output?.plan.cells.some((cell) => cell.candidate.node === next)) return false;
+    let drawnChildren = shown.get(node);
+    if (!drawnChildren) {
+      const id = node.block.id;
+      const output = resolveSwitch({
+        childNodes: visibleNodes(node.children, mode, tier, filters),
+        allChildren: node.children,
+        mode,
+        tier,
+        isStatic,
+        values: filters,
+        props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
+        stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
+      });
+      drawnChildren = new Set(output?.plan.cells.map((cell) => cell.candidate.node));
+      shown.set(node, drawnChildren);
+    }
+    if (!drawnChildren.has(next)) return false;
   }
   return true;
 }
@@ -137,6 +144,7 @@ export function resolveRefs({
   const tree = wholeTree(root);
   const known = chainsOf(tree);
   const numbers = target === "print" ? sectionNumbers(tree, mode, page.tier, filters) : undefined;
+  const shown = new Map<BlockNode, ReadonlySet<BlockNode>>();
   return refs.map((ref): RefView => {
     const chain = known.get(ref.blockId);
     const leaf = chain?.[chain.length - 1];
@@ -148,7 +156,7 @@ export function resolveRefs({
     };
     if (!chain || !leaf) return view;
     if (numbers) {
-      if (!drawn(chain, mode, page.tier, page.target, switchState, filters)) return view;
+      if (!drawn(chain, mode, page.tier, page.target, switchState, filters, shown)) return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {
@@ -158,7 +166,7 @@ export function resolveRefs({
       }
       return view;
     }
-    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState, filters))
+    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState, filters, shown))
       view.path = leaf.path;
     return view;
   });
