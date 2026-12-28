@@ -1,18 +1,19 @@
 // The first queries a page will make, built on a server before anything is drawn (m5.md §3.5).
 // Every rule here is the renderer's own: the same functions decide what is drawn and what is asked.
 import type { DistillLimits } from "./limits.ts";
-import { blockFilters } from "./block-request.ts";
+import { filterScope } from "./block-request.ts";
 import type { Block } from "./blocks/schemas.ts";
 import { holdsAllRows } from "./dataset.ts";
 import { rendersNothing } from "./drawn.ts";
 import { joinEffectiveSort, resolveEffectiveSort } from "./effective-sort.ts";
 import { filtersWithOptions } from "./filter-choices.ts";
+import { type FilterSource, resolveDatasetFilters } from "./filter-resolve.ts";
 import { checkFilterState, define, isEmpty } from "./filter-state.ts";
 import { queryKey } from "./filters-key.ts";
 import type { Mode } from "./layout.ts";
 import { DEFAULT_PRINT_MAX_ROWS, tablePageSize } from "./page-size.ts";
 import { type OkBlockNode, type ParsedDocument, parseForQueries } from "./parse.ts";
-import type { FilterState, InitialQuery, InitialQueryState } from "./query.ts";
+import type { FilterState, InitialQuery, InitialQueryState, ResolvedFilter } from "./query.ts";
 import { expandRepeat, type RepeatReplica, replicaBlock, replicaState } from "./repeat.ts";
 import {
   cleanOpenSections,
@@ -51,6 +52,22 @@ function filterValues(document: ParsedDocument, state: InitialQueryState): Filte
   return values;
 }
 
+/** Resolves each scope's filters once, and numbers the results so that equal ones are seen cheaply. */
+function sharedFilters(source: FilterSource) {
+  const scopes = new Map<string, { id: number; filters: ResolvedFilter[] }>();
+  return (block: Block) => {
+    const scope = filterScope(block);
+    const key = JSON.stringify(scope ? [scope.dataset, scope.exclude ?? null] : null);
+    let found = scopes.get(key);
+    if (!found) {
+      const filters = scope ? resolveDatasetFilters(scope.dataset, source, scope.exclude) : [];
+      found = { id: scopes.size, filters };
+      scopes.set(key, found);
+    }
+    return found;
+  };
+}
+
 /**
  * The queries of the block's first requests, if it asks a resolver for pages: one, or one per
  * replica of a repeat.
@@ -60,7 +77,8 @@ function queriesOf(
   document: ParsedDocument,
   mode: Mode,
   state: InitialQueryState,
-  filters: FilterState,
+  filtersOf: ReturnType<typeof sharedFilters>,
+  seen: Set<string>,
 ): InitialQuery[] {
   const { block } = node;
   const key = block.dataset;
@@ -71,17 +89,18 @@ function queriesOf(
   // Only a page-numbered ref has pages to ask for: a cursor one has no page numbers, and the others are
   // read whole.
   if (dataset.type !== "ref" || holdsAllRows(dataset) || dataset.paging === "cursor") return [];
-  const source = { document, state: { filters } };
   const query = (
     drawn: Block,
     stateSort: SortSpec[] | undefined,
     replica?: RepeatReplica,
-  ): InitialQuery => {
+  ): InitialQuery[] => {
     const { prefix, user } = resolveEffectiveSort(drawn, dataset.columns, stateSort, "ref");
     const sort = joinEffectiveSort(prefix, user);
-    const resolved = blockFilters(drawn, source, replica);
+    const shared = filtersOf(drawn);
+    // The replica's filter comes last, as in `blockFilters`. It applies only where filters do.
+    const own = filterScope(drawn) ? replica?.filter : undefined;
     const table = drawn.type === "table";
-    return {
+    const asked = {
       datasetKey: key,
       sourceKey: dataset.sourceKey,
       page: 0,
@@ -90,19 +109,23 @@ function queriesOf(
         table && mode === "slides",
       ),
       ...(sort.length > 0 ? { sort } : {}),
-      ...(resolved.length > 0 ? { filters: resolved } : {}),
-      purpose: "screen",
     };
+    // A block that asks what an earlier one did is left out before its filters are written out.
+    const same = JSON.stringify([asked, shared.id, own ?? null]);
+    if (seen.has(same)) return [];
+    seen.add(same);
+    const filters = own ? [...shared.filters, own] : [...shared.filters];
+    return [{ ...asked, ...(filters.length > 0 ? { filters } : {}), purpose: "screen" }];
   };
   if (block.type !== "repeat") {
     const stateSort =
       state.sort && Object.hasOwn(state.sort, block.id) ? state.sort[block.id] : undefined;
-    return [query(block, stateSort)];
+    return query(block, stateSort);
   }
   const expansion = expandRepeat(block, dataset);
   if (expansion === "pending") return [];
   const drawn = replicaBlock(block);
-  return expansion.replicas.map((replica) =>
+  return expansion.replicas.flatMap((replica) =>
     query(drawn, replicaState(state.repeat, replica)?.sort, replica),
   );
 }
@@ -153,8 +176,10 @@ export function getInitialQueries(
       if (drawn.has(section.id) && !isOpenIn(section, groups, read, drawn)) closed.add(section.id);
   }
   const queries = new Map<string, InitialQuery>();
+  const filtersOf = sharedFilters({ document: doc, state: { filters: values } });
+  const seen = new Set<string>();
   walkDrawn(doc.root, read, view, closed, rendersNothing, (node) => {
-    for (const query of queriesOf(node, doc, mode, read, values)) {
+    for (const query of queriesOf(node, doc, mode, read, filtersOf, seen)) {
       const id = queryKey(query);
       if (!queries.has(id)) queries.set(id, query);
     }
