@@ -278,6 +278,38 @@ export function inputIndex(gone: readonly number[] | undefined, index: number): 
   return index + low;
 }
 
+/** The unit paths as a tree; `unit` is the key in the unit map of the unit that sits here. */
+interface Place {
+  unit?: string;
+  under: Map<PropertyKey, Place>;
+}
+
+/** Units are only ever added, so the tree of a map is up to date while its size is. */
+const places = new WeakMap<ReadonlyMap<string, CutNode>, { size: number; root: Place }>();
+
+function placesOf(units: ReadonlyMap<string, CutNode>): Place {
+  let tree = places.get(units);
+  if (!tree) places.set(units, (tree = { size: 0, root: { under: new Map() } }));
+  if (tree.size === units.size) return tree.root;
+  // A map keeps the order of insertion: only the keys after the ones already in the tree are new.
+  let skip = tree.size;
+  for (const unit of units.keys()) {
+    if (skip > 0) {
+      skip--;
+      continue;
+    }
+    let place = tree.root;
+    for (const key of JSON.parse(unit) as (string | number)[]) {
+      let next = place.under.get(key);
+      if (!next) place.under.set(key, (next = { under: new Map() }));
+      place = next;
+    }
+    place.unit = unit;
+  }
+  tree.size = units.size;
+  return tree.root;
+}
+
 /**
  * `path`, into a document whose units were bounded, as a path into the input. `units` holds what
  * was removed from each unit, keyed by the JSON of the unit's path in the input.
@@ -289,11 +321,14 @@ export function writtenPath<T extends PropertyKey>(
   if (units.size === 0) return [...path];
   const out: T[] = [];
   let node: CutNode | undefined;
+  // Followed key by key: serialising every prefix of every path costs far more than the lookup.
+  let place: Place | undefined = placesOf(units);
   for (const key of path) {
-    node = units.get(JSON.stringify(out)) ?? node;
+    if (place?.unit !== undefined) node = units.get(place.unit) ?? node;
     const written = (typeof key === "number" ? inputIndex(node?.gone, key) : key) as T;
     out.push(written);
     node = node && childOf(node, written as string | number);
+    place = place?.under.get(written);
   }
   return out;
 }
