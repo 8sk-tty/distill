@@ -174,7 +174,6 @@ export function openChain(
 
 /** What one set of group members decides for all of them: worked out once, asked per section. */
 interface Group {
-  members: ReadonlySet<Collapsible>;
   chain: ReadonlySet<Collapsible>;
   /** The ids of the sections around any link of the chain. */
   around: ReadonlySet<string>;
@@ -186,17 +185,15 @@ interface Group {
 function groupOf(members: readonly Collapsible[], state: OpenState): Group {
   const chain = openChain(members, (id) => entryOf(state, id) === true);
   return {
-    members: new Set(members),
     chain: new Set(chain),
     around: new Set(chain.flatMap((link) => link.ancestors)),
     first: members.find((m) => m.defaultOpen),
   };
 }
 
-/** Whether `section` is open in its group. */
+/** Whether `section`, one of the members the group was worked out from, is open. */
 function openInGroup(section: Collapsible, group: Group, state: OpenState): boolean {
   const own = entryOf(state, section.id);
-  if (!group.members.has(section)) return own ?? section.defaultOpen;
   if (group.chain.size > 0) {
     if (group.chain.has(section)) return true;
     // A member around any link of the chain is open (its content is what shows), unless its entry says
@@ -214,7 +211,9 @@ export function isOpenIn(
   state: OpenState,
   drawn: ReadonlySet<string> | undefined,
 ): boolean {
-  if (section.group === undefined) return entryOf(state, section.id) ?? section.defaultOpen;
+  // A section that is not drawn takes no part in its group.
+  if (section.group === undefined || (drawn && !drawn.has(section.id)))
+    return entryOf(state, section.id) ?? section.defaultOpen;
   const all = groups.get(section.group) ?? [];
   const members = drawn ? all.filter((m) => drawn.has(m.id)) : all;
   return openInGroup(section, groupOf(members, state), state);
@@ -297,8 +296,8 @@ export function settleDrawn(
   return drawn;
 }
 
-/** The drawn sections that are closed, each group looked at once. */
-function closedIn(
+/** The drawn sections that are closed, each group looked at once: `isOpenIn` for all of them. */
+export function closedIn(
   byId: Collected["byId"],
   groups: Collected["groups"],
   state: OpenState,

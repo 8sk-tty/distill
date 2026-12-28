@@ -17,8 +17,8 @@ import type { FilterState, InitialQuery, InitialQueryState, ResolvedFilter } fro
 import { expandRepeat, type RepeatReplica, replicaBlock, replicaState } from "./repeat.ts";
 import {
   cleanOpenSections,
+  closedIn,
   collectCollapsibles,
-  isOpenIn,
   type SectionView,
   settleDrawn,
   walkDrawn,
@@ -168,12 +168,10 @@ export function getInitialQueries(
   };
   const values = filterValues(doc, read);
   const view: SectionView = { mode, tier: "wide", values };
-  const closed = new Set<string>();
+  let closed = new Set<string>();
   if (mode !== "slides") {
     const { byId, groups } = collectCollapsibles(doc.root);
-    const drawn = settleDrawn(doc.root, read, view);
-    for (const section of byId.values())
-      if (drawn.has(section.id) && !isOpenIn(section, groups, read, drawn)) closed.add(section.id);
+    closed = closedIn(byId, groups, read, settleDrawn(doc.root, read, view));
   }
   const queries = new Map<string, InitialQuery>();
   const filtersOf = sharedFilters({ document: doc, state: { filters: values } });
