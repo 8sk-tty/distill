@@ -20,7 +20,7 @@ import {
   type RefObject,
 } from "react";
 import { OVERSCAN_ROWS } from "../../internal/constants.ts";
-import type { EntryList } from "./display-rows.ts";
+import type { EntryList, HeadingEntry } from "./display-rows.ts";
 import { extractRowIndexes, requestRangeFor, requestRows } from "./logic.ts";
 import { restorePlace } from "./reading-place.tsx";
 
@@ -45,12 +45,16 @@ export interface VirtualWindow {
 /** Room a row detail is assumed to take before it is measured, in rows. */
 const DETAIL_ESTIMATE_ROWS = 3;
 
+/** The height of one group heading, when it is not a row's (the card view). Keep it stable: see `useEntryFunctions`. */
+type HeadingHeight = (heading: HeadingEntry) => number;
+
 /** Size of an entry before it is measured: a row is `rowHeight`, a heading `headingHeight` (default the same), a detail a few rows. */
 const estimateFor =
-  (list: EntryList, rowHeight: number, headingHeight: number) => (index: number) => {
-    const kind = list.at(index).kind;
-    if (kind === "detail") return rowHeight * DETAIL_ESTIMATE_ROWS;
-    return kind === "heading" ? headingHeight : rowHeight;
+  (list: EntryList, rowHeight: number, headingHeight: HeadingHeight | undefined) =>
+  (index: number) => {
+    const entry = list.at(index);
+    if (entry.kind === "detail") return rowHeight * DETAIL_ESTIMATE_ROWS;
+    return entry.kind === "heading" && headingHeight ? headingHeight(entry) : rowHeight;
   };
 
 /**
@@ -58,7 +62,11 @@ const estimateFor =
  * entries (one `list.at()` each) whenever `getItemKey` changes identity, so they are kept stable while
  * the list is: a scroll frame re-renders without touching 100 000 entries.
  */
-function useEntryFunctions(list: EntryList, rowHeight: number, headingHeight: number) {
+function useEntryFunctions(
+  list: EntryList,
+  rowHeight: number,
+  headingHeight: HeadingHeight | undefined,
+) {
   return useMemo(
     () => ({
       estimateSize: estimateFor(list, rowHeight, headingHeight),
@@ -159,8 +167,7 @@ function windowOf(virtualizer: Virtualizer<HTMLElement, Element>, margin: number
 export function useInnerScrollRows(options: {
   list: EntryList;
   rowHeight: number;
-  /** Height of a group heading when it is not a row's (the card view). */
-  headingHeight?: number;
+  headingHeight?: HeadingHeight;
   scrollerRef: { current: HTMLElement | null };
   /** Height of what sits above row 0 inside the same scroll element (the sticky header). */
   scrollMargin: number;
@@ -169,15 +176,8 @@ export function useInnerScrollRows(options: {
   /** Keep the row under the sticky header when `rowHeight` changes (the screen table). */
   keepPosition?: boolean;
 }): VirtualWindow {
-  const {
-    list,
-    rowHeight,
-    headingHeight = rowHeight,
-    scrollerRef,
-    scrollMargin,
-    initialHeight,
-    keepPosition,
-  } = options;
+  const { list, rowHeight, headingHeight, scrollerRef, scrollMargin, initialHeight, keepPosition } =
+    options;
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
   const { keep, retry } = useKeptPosition(
     rowHeight,
@@ -282,15 +282,14 @@ function useScrollMargin(
 export function useHostScrollRows(options: {
   list: EntryList;
   rowHeight: number;
-  /** Height of a group heading when it is not a row's (the card view). */
-  headingHeight?: number;
+  headingHeight?: HeadingHeight;
   scrollElement: HTMLElement;
   /** The element that holds row 0. */
   bodyRef: { current: HTMLElement | null };
   /** Keep the first visible row when `rowHeight` changes (the screen table). */
   keepPosition?: boolean;
 }): VirtualWindow {
-  const { list, rowHeight, headingHeight = rowHeight, scrollElement, bodyRef } = options;
+  const { list, rowHeight, headingHeight, scrollElement, bodyRef } = options;
   const { keepPosition } = options;
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);

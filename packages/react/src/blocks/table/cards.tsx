@@ -7,7 +7,7 @@
 // views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
 // too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
 // card, after the list.
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
@@ -33,7 +33,12 @@ import {
 import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import { detailId, detailItems, DetailList } from "./detail.tsx";
 import { Drawn, type DrawnHeight } from "./drawn-height.tsx";
-import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
+import {
+  groupCellBlank,
+  type EntryList,
+  type GroupBySpec,
+  type HeadingEntry,
+} from "./display-rows.ts";
 import { groupText, useSubtotalsShown } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
 import {
@@ -352,15 +357,25 @@ type CardsModel = {
   list: EntryList;
   detail: DetailState | undefined;
   groupColumn: Column | undefined;
-  /** The columns a group heading has a subtotal line for: none while the subtotals are hidden. */
+  /** The columns a group heading can have a subtotal line for: none while the subtotals are hidden. */
   subtotalColumns: readonly Column[];
   formats: CompiledFormats | undefined;
 };
 
-/** A group heading is the group's line and its subtotal lines: all headings of a list are as high. */
-function headingHeightPx(subtotalColumns: readonly Column[]): number {
-  return (1 + subtotalColumns.length) * ROW_HEIGHT_PX;
-}
+/** The columns this group has a subtotal of. */
+const ownSubtotals = (heading: HeadingEntry, subtotalColumns: readonly Column[]) =>
+  subtotalColumns.filter((c) => heading.subtotal && Object.hasOwn(heading.subtotal.values, c.key));
+
+/** A group heading is the group's line and a line per subtotal the group has. */
+const headingHeightPx = (lines: readonly Column[]) => (1 + lines.length) * ROW_HEIGHT_PX;
+
+/** The room a heading takes in a virtual list, gap included; stable while `subtotalColumns` is. */
+const useHeadingHeight = (subtotalColumns: readonly Column[]) =>
+  useCallback(
+    (heading: HeadingEntry) =>
+      headingHeightPx(ownSubtotals(heading, subtotalColumns)) + CARD_GAP_PX,
+    [subtotalColumns],
+  );
 
 function CardList(props: ListProps) {
   const { source, scrollElement, columns, groupBy } = props;
@@ -383,12 +398,15 @@ function CardList(props: ListProps) {
   );
   const subtotalsShown = useSubtotalsShown(groupBy, props.dataset);
   // The first column's subtotal goes on the group's line, as in the row view.
-  const subtotalColumns =
-    subtotalsShown && source.kind === "inline"
-      ? columns
-          .slice(1)
-          .filter((c) => groupBy?.subtotals?.some((s) => Object.hasOwn(s.values, c.key)))
-      : [];
+  const subtotalColumns = useMemo(
+    () =>
+      subtotalsShown && source.kind === "inline"
+        ? columns
+            .slice(1)
+            .filter((c) => groupBy?.subtotals?.some((s) => Object.hasOwn(s.values, c.key)))
+        : [],
+    [subtotalsShown, source.kind, columns, groupBy],
+  );
   const model = { list, detail, groupColumn, subtotalColumns, formats };
   if (!shouldVirtualize(source.kind, source.total))
     return (
@@ -411,7 +429,7 @@ function InnerScrollCards(props: ListProps & CardsModel) {
   const win = useInnerScrollRows({
     list,
     rowHeight: cardSlotHeightPx(columns.length),
-    headingHeight: headingHeightPx(props.subtotalColumns) + CARD_GAP_PX,
+    headingHeight: useHeadingHeight(props.subtotalColumns),
     scrollerRef,
     scrollMargin: 0, // no header inside the scroller
     initialHeight: CARD_SCROLLER_MAX_HEIGHT_PX,
@@ -441,7 +459,7 @@ function HostScrollCards(props: ListProps & CardsModel & { scrollElement: HTMLEl
   const win = useHostScrollRows({
     list,
     rowHeight: cardSlotHeightPx(props.columns.length),
-    headingHeight: headingHeightPx(props.subtotalColumns) + CARD_GAP_PX,
+    headingHeight: useHeadingHeight(props.subtotalColumns),
     scrollElement: props.scrollElement,
     bodyRef: listRef,
   });
@@ -610,7 +628,8 @@ function CardItem({
     const group = groupText(entry.group, groupColumn, format);
     const first = columns[0] ? valueOf(columns[0]) : "";
     const title = first === "" ? group : `${group} ${first}`;
-    if (subtotalColumns.length === 0)
+    const lines = ownSubtotals(entry, subtotalColumns);
+    if (lines.length === 0)
       return (
         <li
           data-distill-group-heading=""
@@ -626,13 +645,13 @@ function CardItem({
         data-distill-group-heading=""
         {...position}
         className="ds:m-0 ds:overflow-hidden"
-        style={{ height: headingHeightPx(subtotalColumns), marginBottom: CARD_GAP_PX }}
+        style={{ height: headingHeightPx(lines), marginBottom: CARD_GAP_PX }}
       >
         <div className="ds:truncate ds:font-semibold" title={title} style={LINE}>
           {title}
         </div>
         <dl className="ds:m-0 ds:p-0">
-          {subtotalColumns.map((column) => (
+          {lines.map((column) => (
             <CardLine key={column.key} column={column} text={valueOf(column)} />
           ))}
         </dl>

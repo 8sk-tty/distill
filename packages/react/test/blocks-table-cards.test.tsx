@@ -703,15 +703,36 @@ describe("group subtotals in the card headings", () => {
     [...html.matchAll(/<li data-distill-group-heading=""[\s\S]*?<\/li>/g)].map((m) => m[0]);
   const heightOf = (heading: string) => Number(/height:(\d+)px/.exec(heading)?.[1]);
 
-  test("a label / value line per column with a subtotal, formatted like the cells", () => {
+  test("a label / value line per subtotal the group has, formatted like the cells", () => {
     const [east, west] = headingsOf(render(data(), { props: grouped }).html);
     expect(textOf(east ?? "")).toEqual(["east", "Amount", "3,000"]);
-    // a group without a subtotal keeps the line, empty, so that all headings are as high
-    expect(textOf(west ?? "")).toEqual(["west", "Amount"]);
+    // a group without a subtotal is its line alone: no label with an empty value
+    expect(textOf(west ?? "")).toEqual(["west"]);
+    expect(west).not.toContain("<dl");
     expect([heightOf(east ?? ""), heightOf(west ?? "")]).toEqual([
       2 * ROW_HEIGHT_PX,
-      2 * ROW_HEIGHT_PX,
+      ROW_HEIGHT_PX,
     ]);
+  });
+
+  test("a virtual list counts each heading at its own height", () => {
+    const count = 400;
+    const many = Array.from({ length: count }, (_, i) => ({
+      id: `r${i}`,
+      amount: i,
+      note: `g${Math.floor(i / 2)}`,
+    }));
+    const heightWith = (withSubtotal: number) => {
+      const subtotals = Array.from({ length: withSubtotal }, (_, i) => ({
+        // from the end, so that these headings are in the padding below the drawn cards
+        group: `g${count / 2 - 1 - i}`,
+        values: { amount: 1 },
+      }));
+      const props: Props = { mobile: "cards", groupBy: { field: "note", subtotals } };
+      const { html } = render(inline(count, { rows: many }), { props });
+      return Number(/padding-bottom:(\d+)px/.exec(html)?.[1]);
+    };
+    expect(heightWith(3) - heightWith(1)).toBe(2 * ROW_HEIGHT_PX);
   });
 
   test("a subtotal of the first column shows after the group's name", () => {
