@@ -23,10 +23,18 @@ interface Limit {
 
 const limits = new WeakMap<object, Limit>();
 
+/** Whether `s` has more than `max` code points, counting no further. Not from limits.ts: a cycle. */
+function exceeds(s: string, max: number): boolean {
+  if (s.length <= max) return false;
+  let count = 0;
+  for (const _ of s) if (++count > max) return true;
+  return false;
+}
+
 interface TextOptions {
   min: number;
   max: number;
-  /** Rejects text that does not match. The pattern is checked before the length. */
+  /** Rejects text that does not match. Text over `max` is not matched against it. */
   pattern?: { regex: RegExp; message: string };
 }
 
@@ -37,13 +45,20 @@ interface TextOptions {
  */
 export function limitedText({ min, max, pattern }: TextOptions) {
   let schema: z.ZodString = z.string();
-  if (pattern) schema = schema.regex(pattern.regex, pattern.message);
+  // The engine can overflow matching a text of megabytes, which the length rejects anyway.
+  if (pattern) {
+    const when = ({ value }: { value: unknown }) =>
+      typeof value === "string" && !exceeds(value, max);
+    // `when` is read from the check's definition; the factory's parameter type does not list it.
+    const params = { error: pattern.message, when };
+    schema = schema.check(z.regex(pattern.regex, params));
+  }
   const refined = schema.refine((s) => {
     // A UTF-16 length is at least the code point count, and at most twice it.
     if (s.length < min) return false;
     if (s.length <= max && min <= 1) return true;
-    const length = [...s].length;
-    return length >= min && length <= max;
+    if (exceeds(s, max)) return false;
+    return min <= 1 || [...s].length >= min;
   }, `Expected ${min} to ${max} characters`);
   limits.set(refined, { min, max });
   return refined;

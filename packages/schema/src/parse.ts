@@ -1037,6 +1037,21 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): voi
  * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
  * Strict mode accepts nothing that the strict schema rejects.
  */
+/**
+ * `schema.safeParse`, except that too many invalid values are one issue rather than an exception:
+ * Zod passes the issues of a nested list or record as call arguments, which the engine limits.
+ */
+function safely<T>(schema: z.ZodType<T>, value: unknown): z.ZodSafeParseResult<T> {
+  try {
+    return schema.safeParse(value);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    const message = "has too many invalid values to check";
+    const issues = [{ code: "custom", path: [], message }];
+    return { success: false, error: { issues } } as unknown as z.ZodSafeParseResult<T>;
+  }
+}
+
 function validateUnit<T>(
   schema: z.ZodType<T>,
   input: unknown,
@@ -1054,7 +1069,7 @@ function validateUnit<T>(
   let cloned = false;
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 4; attempt++) {
-    const r = schema.safeParse(current);
+    const r = safely(schema, current);
     if (r.success) {
       result.ok = true;
       result.data = r.data;
@@ -1113,7 +1128,7 @@ function validateUnit<T>(
             isUnknownEnumValue(current, i)),
       ),
     }));
-    result.dropped.push(...batch);
+    for (const entry of batch) result.dropped.push(entry);
     for (const [n, { repair }] of [...entries.entries()].reverse()) {
       makeWritable(current, repair.path, copied);
       if (repair.action !== "delete") setAt(current, repair.path, repair.value);
@@ -1188,7 +1203,7 @@ function parseMeta(ctx: Ctx, raw: unknown, found: CutNode | undefined): Meta {
   const current: Record<string, unknown> = { ...raw };
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 8; attempt++) {
-    const r = metaSchema.safeParse(current);
+    const r = safely(metaSchema, current);
     if (r.success) return r.data;
     // A field that a cut left incomplete goes without a second diagnostic.
     const silent = new Set(
@@ -1305,7 +1320,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${unknownKeys.join(", ")}`);
   const out: DocumentTheme = {};
   if (raw.palette !== undefined) {
-    const r = paletteSchema.safeParse(raw.palette);
+    const r = safely(paletteSchema, raw.palette);
     if (r.success) out.palette = r.data;
     else if (!limitBehind(found, r.error.issues, ["palette"])) {
       report(
@@ -1317,7 +1332,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     }
   }
   if (raw.colorScheme !== undefined) {
-    const r = colorSchemeSchema.safeParse(raw.colorScheme);
+    const r = safely(colorSchemeSchema, raw.colorScheme);
     if (r.success) out.colorScheme = r.data;
     else
       report(
@@ -1676,7 +1691,7 @@ function lostConditions(written: unknown, bounded: unknown): number {
  */
 function dropMalformedDefault(raw: unknown): unknown {
   if (!isPlainObject(raw) || raw.defaultValue === undefined) return raw;
-  if (filterValueSchema.safeParse(raw.defaultValue).success) return raw;
+  if (safely(filterValueSchema, raw.defaultValue).success) return raw;
   const { defaultValue: _ignored, ...rest } = raw;
   return rest;
 }
@@ -3430,7 +3445,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     if (value === undefined) delete envelope[key];
     else envelope[key] = value;
   }
-  const env = envelopeSchema.safeParse(envelope);
+  const env = safely(envelopeSchema, envelope);
   if (!env.success) {
     for (const i of env.error.issues) {
       if (i.code === "unrecognized_keys") continue;
