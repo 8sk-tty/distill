@@ -638,17 +638,26 @@ function clip(message: string): string {
   return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
 }
 
-/** The dataset, filter or block a diagnostic is about: its path and a key to count by. */
-function unitOf(path: DiagnosticPath, blockId: string | undefined): [string, DiagnosticPath] {
+/**
+ * The dataset, filter or block a diagnostic is about: its path and a key to count by. `short` stands
+ * in for a string in the key: a dataset key or block id is as long as its writer made it.
+ */
+function unitOf(
+  path: DiagnosticPath,
+  blockId: string | undefined,
+  short: (text: string) => string,
+): [string, DiagnosticPath] {
+  const keyOf = (at: DiagnosticPath) =>
+    JSON.stringify(at.map((part) => (typeof part === "string" ? short(part) : part)));
   if (path[0] === "datasets" || path[0] === "filters") {
     const at = path.slice(0, 2);
-    return [JSON.stringify(at), at];
+    return [keyOf(at), at];
   }
   let end = path[0] === "root" ? 1 : Math.min(path.length, 1);
   while (path[0] === "root" && path[end] === "children" && typeof path[end + 1] === "number")
     end += 2;
   const at = path.slice(0, end);
-  return [blockId === undefined ? JSON.stringify(at) : JSON.stringify(blockId), at];
+  return [blockId === undefined ? keyOf(at) : short(blockId), at];
 }
 
 /**
@@ -666,8 +675,14 @@ function capDiagnostics(ctx: Ctx): Diagnostic[] {
   }
   const groups = new Map<string, Group>();
   const out: Diagnostic[] = [];
+  const numbers = new Map<string, string>();
+  const short = (text: string) => {
+    let number = numbers.get(text);
+    if (number === undefined) numbers.set(text, (number = `#${numbers.size}`));
+    return number;
+  };
   const groupOf = (code: DiagnosticCode, path: DiagnosticPath, blockId?: string): Group => {
-    const [unit, at] = unitOf(path, blockId);
+    const [unit, at] = unitOf(path, blockId, short);
     const key = `${code} ${unit}`;
     let group = groups.get(key);
     if (!group) {
