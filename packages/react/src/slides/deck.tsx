@@ -61,9 +61,14 @@ const BASE_PASSES = 5;
 /**
  * Passes made while `maxSlides` cuts the plan have a count of their own: blocks past the cut are asked
  * for only once those before it are measured, and each pass reaches further by how much lower they are
- * than computed. With `BASE_PASSES` it stays under the 50 updates in a row that React allows.
+ * than computed.
  */
 const CUT_PASSES = 25;
+/** The most of both together: React allows 50 updates in a row, and a deep deck may take 37 uncut. */
+const MOST_PASSES = 40;
+/** Whether heights may be measured once more after so many passes, uncut and cut. */
+export const mayMeasure = (passes: number, cutPasses: number, depth: number): boolean =>
+  passes < BASE_PASSES + depth && cutPasses < CUT_PASSES && passes + cutPasses < MOST_PASSES;
 const depthOf = (node: BlockNode): number =>
   node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
 /** The part of the ready timeout kept back for planning and drawing after the last wait. */
@@ -333,8 +338,7 @@ export function SlidesDeck(): ReactNode {
     const missing = new Map<string, MeasureRequest>();
     const measuring =
       MEASURE_HEIGHTS &&
-      (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root) &&
-      (current?.cutPasses ?? 0) < CUT_PASSES;
+      mayMeasure(current?.passes ?? 0, current?.cutPasses ?? 0, depthOf(document.root));
     const late = new Map<string, MeasureRequest>();
     const read = (
       kind: MeasureRequest["kind"],
