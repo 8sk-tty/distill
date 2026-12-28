@@ -176,9 +176,11 @@ describe("csv: formula guard", () => {
     expect(cellOf("string", value)).toBe(expected);
   });
 
-  test("only the first character counts", () => {
+  test("only the first visible character counts", () => {
     expect(cellOf("string", "a=1")).toBe("a=1");
-    expect(cellOf("string", " =1")).toBe(" =1");
+    expect(cellOf("string", " a=1")).toBe(" a=1");
+    for (const blank of [" ", "  ", "\u3000", "\u00a0", "\u200b", "\ufeff", "\u0001"])
+      expect(cellOf("string", `${blank}=1`)).toBe(`'${blank}=1`);
   });
 
   test("headers are guarded too, from the label or the key", () => {

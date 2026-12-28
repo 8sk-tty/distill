@@ -16,8 +16,16 @@ const MAX_EMPHASIS_STEPS = 1_500_000;
  */
 const MAX_ADDRESS_STEPS = 3_000_000;
 
-/** A blank line ends a paragraph, and emphasis is paired within one. */
-const BLANK_LINES = /(?:\r\n|\r(?!\n)|\n)(?:[ \t]*(?:\r\n|\r(?!\n)|\n))+/;
+const LINE_END = /\r\n?|\n/;
+const BLANK = /^[ \t]*$/;
+/** An item that ends the paragraph before it, whatever that is: a bullet or `1.`, with text. */
+const ITEM = /^ {0,3}(?:[-+*]|1([.)]))[ \t]+[^ \t]/;
+/** An item with any number: it ends a paragraph only right after an item of the same list. */
+const NUMBERED_ITEM = /^ {0,3}\d{1,9}([.)])[ \t]+[^ \t]/;
+const TABLE_ROW = /^ {0,3}\|/;
+const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
+/** An escaped backslash or pipe, or a pipe between two cells. */
+const PIPES = /\\[\\|]|\|/g;
 /**
  * A run of one delimiter, or a character of other markup: the parser walks over what that markup
  * makes too.
@@ -28,15 +36,18 @@ const MARKUP_STEPS = 2;
 const WHITESPACE = /\s/;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 
-/** The kind of the character next to a run, as the parser sees it. */
-function kind(code: number | undefined): "space" | "punctuation" | "other" {
-  if (code === undefined) return "space";
-  const character = String.fromCodePoint(code);
+/**
+ * The kind of the character next to a run, as the parser sees it: by code unit, so half of an emoji
+ * is neither a space nor punctuation. `NaN` is the end of the text.
+ */
+function kind(code: number): "space" | "punctuation" | "other" {
+  if (Number.isNaN(code)) return "space";
+  const character = String.fromCharCode(code);
   if (WHITESPACE.test(character)) return "space";
   return PUNCTUATION.test(character) ? "punctuation" : "other";
 }
 
-const isDelimiter = (code: number | undefined) => code === 0x2a || code === 0x5f || code === 0x7e;
+const isDelimiter = (code: number) => code === 0x2a || code === 0x5f || code === 0x7e;
 
 interface Run {
   marker: string;
@@ -52,10 +63,8 @@ interface Run {
 /** The run at `at`, flanking as CommonMark and GFM define it. */
 function delimiterRun(text: string, at: number, run: string, place: number): Run {
   const marker = run[0] as string;
-  const low = text.charCodeAt(at - 1);
-  // A character outside the BMP is two code units, and is read whole.
-  const previous = text.codePointAt(low >= 0xdc00 && low <= 0xdfff ? at - 2 : at - 1);
-  const next = text.codePointAt(at + run.length);
+  const previous = text.charCodeAt(at - 1);
+  const next = text.charCodeAt(at + run.length);
   const before = kind(previous);
   const after = kind(next);
   let opens = after === "other" || (after === "punctuation" && before !== "other");
@@ -85,14 +94,60 @@ function pairs(opener: Run, closer: Run): boolean {
   );
 }
 
+/** The number of cells of a line that starts with a pipe. */
+function cellCount(line: string): number {
+  const pipes = (line.trimEnd().match(PIPES) ?? []).filter((pipe) => pipe === "|").length;
+  return /(?:^|[^\\])(?:\\\\)*\|$/.test(line.trimEnd()) ? pipes - 1 : pipes;
+}
+
+/** Whether two lines at the start of a block open a table: as many delimiters as header cells. */
+function opensTable(header: string, delimiters: string | undefined): boolean {
+  if (delimiters === undefined || !TABLE_ROW.test(header) || !TABLE_ROW.test(delimiters))
+    return false;
+  const cells = delimiters.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+  return cells.every((cell) => DELIMITER_CELL.test(cell)) && cells.length === cellCount(header);
+}
+
+/**
+ * The texts that emphasis is paired within: paragraphs, list items and table rows. A line is split
+ * off only where the parser certainly starts a new block; anywhere else the text stays together,
+ * which can only make the estimate higher.
+ */
+export function pairedTexts(text: string): string[] {
+  const texts: string[][] = [];
+  const lines = text.split(LINE_END);
+  let open = false;
+  let table = false;
+  /** The mark after the number, when the line before is a numbered item. */
+  let numbered: string | undefined;
+  lines.forEach((line, i) => {
+    if (BLANK.test(line)) {
+      open = table = false;
+      numbered = undefined;
+      return;
+    }
+    if (!open) table = opensTable(line, lines[i + 1]);
+    else if (table) table = TABLE_ROW.test(line);
+    const mark = NUMBERED_ITEM.exec(line)?.[1];
+    const item = ITEM.test(line) || (mark !== undefined && mark === numbered);
+    // The first line of a block, or one that interrupts it.
+    const starts = !open || table || item;
+    numbered = starts ? mark : undefined;
+    if (starts) texts.push([line]);
+    else texts.at(-1)?.push(line);
+    open = true;
+  });
+  return texts.map((of) => of.join("\n"));
+}
+
 /**
  * Whether pairing the emphasis delimiters would take more than `MAX_EMPHASIS_STEPS`. It follows the
- * parser: each closing run walks back over the runs of its paragraph until one that pairs with it,
- * and the runs between a pair pair no more.
+ * parser: each closing run walks back over the runs of its text until one that pairs with it, and
+ * the runs between a pair pair no more.
  */
 export function pairsTooSlowly(text: string): boolean {
   let steps = 0;
-  for (const paragraph of text.split(BLANK_LINES)) {
+  for (const paragraph of pairedTexts(text)) {
     const runs: Run[] = [];
     let place = 0;
     for (const match of paragraph.matchAll(MARKUP)) {

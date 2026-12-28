@@ -5,17 +5,15 @@ import type { Column, Row } from "../../types.ts";
 const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula. Besides the ASCII ones: the
 // full-width ＝ ＋ － ＠, the small ﹦ ﹢ ﹣ ﹫ and the minus sign −, because Japanese spreadsheet input
-// can treat them as formulas.
+// can treat them as formulas. Blanks and invisible characters before the sign may be skipped.
 const SIGNS = "=+\\-@\\uFF1D\\uFF0B\\uFF0D\\uFF20\\uFE66\\uFE62\\uFE63\\uFE6B\\u2212";
-export const FORMULA_START = new RegExp(`^[${SIGNS}\\t\\r\\n]`);
+const SKIPPED = "\\s\\p{Cc}\\u200B-\\u200D\\u2060";
+export const FORMULA_START = new RegExp(`^(?:[\\t\\r\\n]|[${SKIPPED}]*[${SIGNS}])`, "u");
 // A reader that splits on `;`, tab or line breaks only does not see the quote of a later field, so
-// there a new cell can start inside the value. Blanks may be skipped, and `""=1` reads as `=1`.
+// there a new cell can start inside the value. The same is skipped before a sign, and `""=1` reads as `=1`.
 // The first group is a delimiter and the blanks after it (more delimiters among them), the second a
 // formula sign if one follows. Each run is matched once, so a long one takes linear time.
-export const INNER_RUN = new RegExp(
-  `([;\\t\\r\\n][\\s\\p{Cc}\\u200B-\\u200D\\u2060"]*)([${SIGNS}])?`,
-  "gu",
-);
+export const INNER_RUN = new RegExp(`([;\\t\\r\\n][${SKIPPED}"]*)([${SIGNS}])?`, "gu");
 const DELIMITERS = /[;\t\r\n]/g;
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.

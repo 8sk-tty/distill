@@ -55,6 +55,12 @@ const ORDINARY: [string, string][] = [
   ["many bold words", many(1_000, (i) => `**word${i}** and *it* `)],
   ["Japanese emphasis", many(600, () => "これは**重要**な点で、*詳細*は次のとおりです。\n")],
   ["Japanese emphasis in one line", many(400, (i) => `売上は**${i}件**、前月比は**+3%**です。`)],
+  [
+    "a table with note marks",
+    `| Shop | Sales | Rate |\n|---|--:|--:|\n${many(650, (i) => `| Store ${i} | 12* | 0.05** |\n`)}`,
+  ],
+  ["a list with note marks", many(800, () => "- item 12* and 0.05**\n")],
+  ["a numbered list with note marks", many(800, (i) => `${i + 1}. item 12* and 0.05**\n`)],
   ["Japanese list", many(500, (i) => `- **項目${i}**：~~旧~~新しい値を**反映**しました。\n`)],
   [
     "English emphasis",
@@ -99,9 +105,15 @@ const HOSTILE: [string, string][] = [
     "*[",
     "a** ",
     "あ**い**",
+    "🎉*a",
+    "a*🎉",
   ].map((unit): [string, string] => [`emphasis ${JSON.stringify(unit)}`, fill(unit)]),
   ["nested emphasis", "*a ".repeat(3_300) + "a* ".repeat(3_300)],
   ["unmatched kinds", "_a ".repeat(3_300) + "a* ".repeat(3_300)],
+  // Lines that look like items or rows, but go on with the paragraph before them.
+  ["emphasis over lines that open no item", fill("a* b*\n2. ")],
+  ["emphasis over indented lines", fill("a* b*\n    - ")],
+  ["emphasis over rows of no table", `| a |\n|---|---|\n${fill("| a* b* |\n")}`],
   ["emphasis over CRLF lines", fill("*a_ \r\n")],
   ["autolink starts before dots", `${"_www.".repeat(1_300)}${".".repeat(13_000)}_b`],
   ["http starts before dots", `${"_http://".repeat(800)}${".".repeat(13_000)}_b`],
