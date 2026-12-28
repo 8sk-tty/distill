@@ -58,6 +58,12 @@ const MEASURE_HEIGHTS = true as boolean;
  * side-by-side level can cost a pass.
  */
 const BASE_PASSES = 5;
+/**
+ * Passes made while `maxSlides` cuts the plan have a count of their own: blocks past the cut are asked
+ * for only once those before it are measured, and each pass reaches further by how much lower they are
+ * than computed. With `BASE_PASSES` it stays under the 50 updates in a row that React allows.
+ */
+const CUT_PASSES = 25;
 const depthOf = (node: BlockNode): number =>
   node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
 /** The part of the ready timeout kept back for planning and drawing after the last wait. */
@@ -137,6 +143,8 @@ interface Sizes {
   /** The keys of `values` read before their custom blocks had settled. */
   late: ReadonlySet<string>;
   passes: number;
+  /** Those made while the plan was cut (`CUT_PASSES`); not in `passes`. */
+  cutPasses: number;
 }
 
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
@@ -253,6 +261,7 @@ export function SlidesDeck(): ReactNode {
     values: NO_SIZES,
     late: new Set(),
     passes: 0,
+    cutPasses: 0,
   });
   const [stored, setStored] = useState<{
     inputs: object;
@@ -323,7 +332,9 @@ export function SlidesDeck(): ReactNode {
     const values = current?.values ?? NO_SIZES;
     const missing = new Map<string, MeasureRequest>();
     const measuring =
-      MEASURE_HEIGHTS && (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root);
+      MEASURE_HEIGHTS &&
+      (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root) &&
+      (current?.cutPasses ?? 0) < CUT_PASSES;
     const late = new Map<string, MeasureRequest>();
     const read = (
       kind: MeasureRequest["kind"],
@@ -431,6 +442,7 @@ export function SlidesDeck(): ReactNode {
     });
   }
 
+  const cut = draft?.plan.truncated === true;
   const onMeasured = useCallback(
     (measured: ReadonlyMap<string, number>, late: ReadonlySet<string>) => {
       setSizes((prev) => {
@@ -439,11 +451,12 @@ export function SlidesDeck(): ReactNode {
           inputs,
           values: new Map([...(same ? prev.values : []), ...measured]),
           late: new Set([...(same ? prev.late : []), ...late]),
-          passes: (same ? prev.passes : 0) + 1,
+          passes: (same ? prev.passes : 0) + (cut ? 0 : 1),
+          cutPasses: (same ? prev.cutPasses : 0) + (cut ? 1 : 0),
         };
       });
     },
-    [inputs],
+    [inputs, cut],
   );
 
   useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);

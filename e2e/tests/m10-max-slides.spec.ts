@@ -30,7 +30,11 @@ const doc = {
   },
 };
 
-async function open(page: Page, query: Record<string, string> = {}): Promise<void> {
+async function open(
+  page: Page,
+  query: Record<string, string> = {},
+  { document = doc as object, maxSlides = 2 } = {},
+): Promise<void> {
   // a playground page with its script swapped, as m9-limits does
   await page.route(`**${PAGE_PATH}*`, async (route) => {
     const url = new URL("/slides-gaps.html", route.request().url()).href;
@@ -39,10 +43,10 @@ async function open(page: Page, query: Record<string, string> = {}): Promise<voi
     await route.fulfill({ response, body });
   });
   await page.route(`**${DOC_PATH}`, (route) =>
-    route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }),
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(document) }),
   );
   await page.setViewportSize({ width: 1280, height: 900 });
-  const limits = JSON.stringify({ maxSlides: 2 });
+  const limits = JSON.stringify({ maxSlides });
   const params = new URLSearchParams({ doc: DOC_PATH, limits, mode: "slides", ...query });
   await page.goto(`${PAGE_PATH}?${params}`);
   await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
@@ -63,4 +67,25 @@ test("maxSlides in the PDF: the slides up to the limit, then the notice page", a
   const pdf = await parsePdf(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   expect(pdf).toHaveLength(3);
   expect(squeeze(pdf.at(-1)!.text)).toContain(squeeze(TEXT));
+});
+
+// Heights are computed first and measured slide by slide up to the limit. These paragraphs are planned much
+// taller than they are, so every measuring pass brings blocks below the first cut onto the deck.
+test("maxSlides: a deck that fits once its heights are measured is not cut", async ({ page }) => {
+  test.setTimeout(120_000);
+  const content = `${"illicit ".repeat(110).trim()}.`;
+  const children = Array.from({ length: 900 }, (_, i) => ({
+    id: `p${i}`,
+    type: "markdown",
+    props: { content },
+  }));
+  const document = { ...doc, root: { id: "root", type: "grid", children } };
+  const slides = page.locator("[data-distill-slides]");
+  await open(page, {}, { document, maxSlides: 1000 });
+  const count = Number(await slides.getAttribute("data-distill-slides"));
+  await expect(page.locator(NOTICE)).toHaveCount(0);
+
+  await open(page, {}, { document, maxSlides: count });
+  await expect(slides).toHaveAttribute("data-distill-slides", String(count));
+  await expect(page.locator(NOTICE)).toHaveCount(0);
 });
