@@ -122,3 +122,25 @@ describe("placeTexts: a reference line's text", () => {
     expect(placed.kept).toEqual([false, false]);
   });
 });
+
+describe("placeTexts: boxes outside the chart area", () => {
+  // Far beyond what a chart can be: the cells of such a box are never walked.
+  const FAR = [1e9, 1e282, -1e282, Infinity, -Infinity, Number.NaN];
+
+  test("a box far out, or without finite sides, takes no time and hides nothing inside", () => {
+    const fixed = FAR.flatMap((at) => [
+      note(at, 50),
+      note(50, at),
+      { left: 400, right: at, top: 400, bottom: at },
+    ]);
+    const start = performance.now();
+    const placed = placeTexts({
+      fixed,
+      references: [{ box: note(1e282, 1e282), other: note(-1e282, 50) }],
+      values: [value(50, 50), value(1e282, 50), value(50, -1e282), value(200, 200)],
+    });
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(placed.kept[0]).toBe(true);
+    expect(placed.kept[3]).toBe(true);
+  }, 5_000);
+});

@@ -36,15 +36,27 @@ const meets = (a: TextBox, b: TextBox): boolean =>
 
 const CELL_X = 64;
 const CELL_Y = 32;
+/**
+ * The grid covers this many px on each side of the chart's origin, far more than a chart takes. A coordinate from the
+ * data can be far beyond it (or not finite): cells out there are never walked, so a box costs a bounded number of them.
+ */
+const REACH = 16_384;
+
+/** The first and last cell of `size` px that the span `from`..`to` reaches into, inside `REACH`. */
+const cellRange = (from: number, to: number, size: number): [number, number] => [
+  Math.floor(Math.max(from, -REACH) / size),
+  Math.floor(Math.min(to, REACH) / size),
+];
 
 /** The placed boxes by the cells of a grid, so that a box is compared with its neighbours only. */
 function placedBoxes() {
   const cells = new Map<string, TextBox[]>();
   /** Calls `each` for the cells a box reaches into, until one call says true. */
   const over = (box: TextBox, pad: number, each: (cell: string) => boolean): boolean => {
-    for (let i = Math.floor((box.left - pad) / CELL_X); i * CELL_X <= box.right + pad; i++)
-      for (let j = Math.floor(box.top / CELL_Y); j * CELL_Y <= box.bottom; j++)
-        if (each(`${i}:${j}`)) return true;
+    const [left, right] = cellRange(box.left - pad, box.right + pad, CELL_X);
+    const [top, bottom] = cellRange(box.top, box.bottom, CELL_Y);
+    for (let i = left; i <= right; i++)
+      for (let j = top; j <= bottom; j++) if (each(`${i}:${j}`)) return true;
     return false;
   };
   return {
