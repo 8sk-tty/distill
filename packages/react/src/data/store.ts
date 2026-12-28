@@ -52,7 +52,7 @@
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
 //   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
 //   has `retry()` on screen only, never in a print tree or a snapshot.
-import { cutRows, replicaRows } from "@8sk-tty/distill-schema/internal";
+import { cutRows, groupReplicaRows, replicaRows } from "@8sk-tty/distill-schema/internal";
 import {
   applyTransform,
   DEFAULT_LIMITS,
@@ -171,11 +171,11 @@ export interface DataStore {
   residentPages(sourceKey?: string): number;
 }
 
-/** The one `urlHandler` call of a `url` dataset and what came of it. */
 /** The rows of one replica of a `repeat`; all of them for any other block. */
 const rowsOfReplica = (rows: Row[], replica: DataRequest["replica"]): Row[] =>
   replica ? replicaRows(rows, replica.by, replica.value) : rows;
 
+/** The one `urlHandler` call of a `url` dataset and what came of it. */
 interface UrlFetch {
   status: "loading" | "loaded" | "failed";
   rows: Row[];
@@ -532,6 +532,11 @@ class Store implements DataStore {
   private readonly headValidated = new Set<string>();
   private readonly reportedColumns = new Map<string, Set<number>>();
   private readonly inlineSorted = new Map<string, WeakRef<InlineResult>>();
+  /** The rows of every replica of a repeat, by its dataset's rows and `by`: read once for all of them. */
+  private readonly replicaGroups = new WeakMap<
+    Row[],
+    Map<string, ReturnType<typeof groupReplicaRows<Row>>>
+  >();
   private readonly inlineConsumers = new Set<Consumer>();
   /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
   private clock = 0;
@@ -2006,6 +2011,16 @@ class Store implements DataStore {
       : this.readRef(c, ds, purpose, maxRows, partial);
   }
 
+  /** Not for an export, whose rows go to the caller: these arrays are shared between draws. */
+  private drawnRowsOf(rows: Row[], replica: DataRequest["replica"]): Row[] {
+    if (!replica) return rows;
+    let byColumn = this.replicaGroups.get(rows);
+    if (!byColumn) this.replicaGroups.set(rows, (byColumn = new Map()));
+    let group = byColumn.get(replica.by);
+    if (!group) byColumn.set(replica.by, (group = groupReplicaRows(rows, replica.by)));
+    return group(replica.value);
+  }
+
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): InlineResult {
     // The consumer's filtered, transformed, then sorted rows (m3.md 3.14, A-14: the filters of M2 run
     // first, then the block's transform: filter, sort, limit, pick; then the table's own sort). A result lives as long as a consumer holds it
@@ -2017,7 +2032,7 @@ class Store implements DataStore {
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
-      const filtered = filterRows(rowsOfReplica(ds.rows, c.replica), ds.columns, c.filters);
+      const filtered = filterRows(this.drawnRowsOf(ds.rows, c.replica), ds.columns, c.filters);
       // `pick` narrows only the columns that are shown; the rows keep every cell, and the sort below
       // reads the dataset's own columns, so a group key that `pick` hides still orders the rows.
       const kept = applyTransform({ columns: ds.columns, rows: filtered }, c.transform, {
