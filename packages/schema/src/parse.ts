@@ -1682,6 +1682,23 @@ function dropMalformedDefault(raw: unknown): unknown {
 }
 
 /** Semantic checks over the filters (ADR 0002 D-5). */
+/**
+ * A custom block's schema is the host's code: one that throws fails its own block like an invalid
+ * value. Only its `safeParse` is caught, so errors of this library are not swallowed.
+ */
+function guarded(schema: z.ZodType): z.ZodType {
+  const safeParse = (value: unknown) => {
+    try {
+      return schema.safeParse(value);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      const message = `the props schema threw: ${reason}`;
+      return { success: false, error: { issues: [{ code: "custom", path: [], message }] } };
+    }
+  };
+  return { safeParse } as unknown as z.ZodType;
+}
+
 function checkFilters(
   ctx: Ctx,
   parsed: readonly ParsedFilter[],
@@ -2106,7 +2123,7 @@ function walk(
         `Custom block "${name}" is not registered`,
       );
     }
-    const p = def && validateUnit(def.props, data.props, ctx.strict, "none");
+    const p = def && validateUnit(guarded(def.props), data.props, ctx.strict, "none");
     if (p && !p.ok) {
       const limit = limitBehind(found, p.issues, ["props"]);
       if (limit)
