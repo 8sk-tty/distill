@@ -598,3 +598,25 @@ describe("size limits, with the defaults", () => {
     expect(run.first.diagnostics.map((d) => d.code)).toContain(code as Diagnostic["code"]);
   });
 });
+
+describe("long keys", () => {
+  const key = "k".repeat(100_000);
+  const input = doc({
+    datasets: {
+      [key]: {
+        type: "inline",
+        columns: [{ key: "a", type: "number", format: { style: "currency" } }],
+        rows: [],
+      },
+    },
+  });
+
+  test("a path shows only the start of each long key", () => {
+    const text = distill(["validate", "-"], input);
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).toContain(`datasets.${"k".repeat(200)}….columns[0].format`);
+    expect(text.stdout.length).toBeLessThan(2_000);
+    const { first } = validateJson(["-"], input);
+    expect(first.diagnostics[0]?.path[1]).toBe(`${"k".repeat(200)}…`);
+  });
+});
