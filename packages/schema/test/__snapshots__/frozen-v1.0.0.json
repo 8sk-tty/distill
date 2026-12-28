@@ -4113,7 +4113,7 @@
     "limits.maxCharts": 300,
     "limits.maxPointsPerChart": 10000,
     "limits.maxTotalReplicas": 2000,
-    "limits.maxTableCells": 250000,
+    "limits.maxTableCells": 125000,
     "limits.maxSeriesPerChart": 500,
     "limits.maxSlides": 1000,
     "repeat.props.max": 24,

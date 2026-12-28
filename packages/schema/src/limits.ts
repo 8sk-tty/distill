@@ -53,7 +53,7 @@ export const DEFAULT_LIMITS: Readonly<DistillLimits> = Object.freeze({
   maxCharts: 300,
   maxPointsPerChart: 10_000,
   maxTotalReplicas: 2_000,
-  maxTableCells: 250_000,
+  maxTableCells: 125_000,
   maxSeriesPerChart: 500,
   maxSlides: 1_000,
 });
