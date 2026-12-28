@@ -3,7 +3,6 @@
 // `aria-rowindex` and the total row's index all come from the entry list, and a data request goes out
 // in data indexes (`dataIndexAt`). Pure: no React, so it is tested without a DOM.
 import { isCellValueValid } from "@8sk-tty/distill-schema";
-import { makeMatcher } from "@8sk-tty/distill-schema/internal";
 import type { Column, Row, RowState } from "../../types.ts";
 
 export interface Subtotal {
@@ -45,6 +44,27 @@ export interface EntryList {
   dataIndexAt(index: number): number;
   /** Stable key (`getItemKey`): `h:<first row>`, `r:<row>`, `d:<row>`. */
   keyAt(index: number): string;
+}
+
+/**
+ * Where the subtotals of each group are, by the key of the group's cells, last first (`pop` takes the
+ * first one left). The same pairs as `makeMatcher("eq", type, group)` accepts, found without trying
+ * every subtotal at every heading: null is the missing group, a boolean may be written "true" or
+ * "false", and a `group` that does not fit the column matches nothing.
+ */
+function subtotalsByKey(type: Column["type"], subtotals: readonly Subtotal[]) {
+  const byKey = new Map<number | string | undefined, number[]>();
+  for (let s = subtotals.length - 1; s >= 0; s -= 1) {
+    const { group } = subtotals[s]!;
+    const value =
+      type === "boolean" && (group === "true" || group === "false") ? group === "true" : group;
+    const key = groupKey(type, value);
+    if (key === undefined && group !== null) continue;
+    const found = byKey.get(key);
+    if (found) found.push(s);
+    else byKey.set(key, [s]);
+  }
+  return byKey;
 }
 
 /**
@@ -115,19 +135,19 @@ export function buildInlineEntries(input: InlineEntriesInput): InlineEntries {
 
   const type = columns.find((c) => c.key === groupBy.field)?.type ?? "string";
   const subtotals = showSubtotals ? (groupBy.subtotals ?? []) : [];
-  const matchers = subtotals.map((s) => makeMatcher("eq", type, s.group));
+  const waiting = subtotalsByKey(type, subtotals);
   const used = new Set<number>();
   for (let i = 0; i < rows.length; i++) {
     const value = rows[i]?.[groupBy.field];
     if (i === 0 || !sameGroup(type, rows[i - 1]?.[groupBy.field], value)) {
-      const found = matchers.findIndex((match, s) => !used.has(s) && match(value));
-      if (found >= 0) used.add(found);
+      const found = waiting.get(groupKey(type, value))?.pop();
+      if (found !== undefined) used.add(found);
       entries.push({
         kind: "heading",
         group: value,
         dataIndex: i,
         key: `h:${i}`,
-        subtotal: found >= 0 ? subtotals[found] : undefined,
+        subtotal: found === undefined ? undefined : subtotals[found],
       });
     }
     pushRow(i);
