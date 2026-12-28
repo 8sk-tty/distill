@@ -80,6 +80,25 @@ export function replicaRows<R extends Record<string, unknown>>(
 }
 
 /**
+ * `replicaRows` for every replica of one repeat, with the rows read once. Good for as long as `rows`
+ * is not changed.
+ */
+export function groupReplicaRows<R extends Record<string, unknown>>(
+  rows: readonly R[],
+  by: string,
+): (value: RepeatValue) => R[] {
+  const groups = new Map<unknown, R[]>();
+  for (const row of rows) {
+    const value = own(row, by);
+    const group = groups.get(value);
+    if (group) group.push(row);
+    // NaN equals nothing in `replicaRows`, so it has no group.
+    else if (!Number.isNaN(value)) groups.set(value, [row]);
+  }
+  return (value) => groups.get(value) ?? [];
+}
+
+/**
  * The block every replica draws: the template on the repeat's dataset. Its id is the template's,
  * which all replicas share: state is kept by `ReplicaAddress`, not by it.
  */

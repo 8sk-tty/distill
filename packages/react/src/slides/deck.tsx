@@ -21,7 +21,7 @@ import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { useUrlCuts } from "../data/index.tsx";
 import { mergedCuts, noticesByBlock, parsedCuts } from "../renderer/dataset-notices.ts";
-import { hasDocumentNotices } from "../renderer/document-notices.tsx";
+import { DocumentNotice, hasDocumentNotices } from "../renderer/document-notices.tsx";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import { nodeFallback } from "../renderer/diagnostics.ts";
 import { detectMissingResolver } from "../renderer/request.ts";
@@ -58,6 +58,17 @@ const MEASURE_HEIGHTS = true as boolean;
  * side-by-side level can cost a pass.
  */
 const BASE_PASSES = 5;
+/**
+ * Passes made while `maxSlides` cuts the plan have a count of their own: blocks past the cut are asked
+ * for only once those before it are measured, and each pass reaches further by how much lower they are
+ * than computed.
+ */
+const CUT_PASSES = 25;
+/** The most of both together: React allows 50 updates in a row, and a deep deck may take 37 uncut. */
+const MOST_PASSES = 40;
+/** Whether heights may be measured once more after so many passes, uncut and cut. */
+export const mayMeasure = (passes: number, cutPasses: number, depth: number): boolean =>
+  passes < BASE_PASSES + depth && cutPasses < CUT_PASSES && passes + cutPasses < MOST_PASSES;
 const depthOf = (node: BlockNode): number =>
   node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
 /** The part of the ready timeout kept back for planning and drawing after the last wait. */
@@ -137,6 +148,8 @@ interface Sizes {
   /** The keys of `values` read before their custom blocks had settled. */
   late: ReadonlySet<string>;
   passes: number;
+  /** Those made while the plan was cut (`CUT_PASSES`); not in `passes`. */
+  cutPasses: number;
 }
 
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
@@ -239,6 +252,7 @@ export function SlidesDeck(): ReactNode {
     [...internals.cursorResolverKeys],
     [...internals.rowsResolverKeys],
     urlAccess,
+    internals.maxSlides,
     // They change the room an insight's first line keeps for its claim badge.
     ctx.showClaimWarnings,
     ctx.onBlockEdit !== undefined,
@@ -252,6 +266,7 @@ export function SlidesDeck(): ReactNode {
     values: NO_SIZES,
     late: new Set(),
     passes: 0,
+    cutPasses: 0,
   });
   const [stored, setStored] = useState<{
     inputs: object;
@@ -322,7 +337,8 @@ export function SlidesDeck(): ReactNode {
     const values = current?.values ?? NO_SIZES;
     const missing = new Map<string, MeasureRequest>();
     const measuring =
-      MEASURE_HEIGHTS && (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root);
+      MEASURE_HEIGHTS &&
+      mayMeasure(current?.passes ?? 0, current?.cutPasses ?? 0, depthOf(document.root));
     const late = new Map<string, MeasureRequest>();
     const read = (
       kind: MeasureRequest["kind"],
@@ -389,6 +405,7 @@ export function SlidesDeck(): ReactNode {
       tables: (id) => facts.get(id),
       rows: (id) => rows.get(id),
       formatCell: ctx.formatters.cell,
+      maxSlides: internals.maxSlides,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       notices,
       ...(MEASURE_HEIGHTS
@@ -429,6 +446,7 @@ export function SlidesDeck(): ReactNode {
     });
   }
 
+  const cut = draft?.plan.truncated === true;
   const onMeasured = useCallback(
     (measured: ReadonlyMap<string, number>, late: ReadonlySet<string>) => {
       setSizes((prev) => {
@@ -437,11 +455,12 @@ export function SlidesDeck(): ReactNode {
           inputs,
           values: new Map([...(same ? prev.values : []), ...measured]),
           late: new Set([...(same ? prev.late : []), ...late]),
-          passes: (same ? prev.passes : 0) + 1,
+          passes: (same ? prev.passes : 0) + (cut ? 0 : 1),
+          cutPasses: (same ? prev.cutPasses : 0) + (cut ? 1 : 0),
         };
       });
     },
-    [inputs],
+    [inputs, cut],
   );
 
   useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
@@ -584,6 +603,7 @@ export function SlidesDeck(): ReactNode {
     deck.querySelector<HTMLElement>("[data-distill-slide-box]")?.focus({ preventScroll: true });
   }, [plan, stale, index]);
   const numbers = sectionNumbers(document.root, mode, tier);
+  const cutAt = plan?.truncated ? count : undefined;
   const deck = useMemo<SlidesDeckValue | undefined>(
     () =>
       plan && count > 0
@@ -633,7 +653,9 @@ export function SlidesDeck(): ReactNode {
                 {deck.plan.slides.map((_, i) => (
                   <Slide key={i} index={i} />
                 ))}
-                {hasDocumentNotices(document) && <SlideNoticesPage />}
+                {(cutAt !== undefined || hasDocumentNotices(document)) && (
+                  <SlideNoticesPage cutAt={cutAt} />
+                )}
               </SlidePrintPage>
             ) : (
               <>
@@ -641,6 +663,7 @@ export function SlidesDeck(): ReactNode {
                   <Slide key={index} index={index} />
                 </Scaled>
                 <SlidesUi />
+                {cutAt !== undefined && <DocumentNotice kind="slidesTruncated" count={cutAt} />}
               </>
             )}
           </SlidesDeckContext.Provider>

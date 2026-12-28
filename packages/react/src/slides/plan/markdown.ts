@@ -1,5 +1,6 @@
 // Estimated height of rendered markdown (classes in `blocks/markdown/index.tsx`). A text too heavy to
 // parse (`tooHeavyToParse`) is drawn as plain text there, and is measured as such here.
+import { highest } from "./extrema.ts";
 import { tooHeavyToParse } from "../../blocks/markdown/limits.ts";
 import {
   BODY_FONT_PX,
@@ -30,8 +31,8 @@ const ITEM_GAP_PX = 2;
 function rowHeight(row: string, width: number): number {
   const cells = row.replace(/^\||\|$/g, "").split("|");
   const each = Math.floor(width / cells.length);
-  const text = Math.max(
-    ...cells.map((c) => textHeight([c.trim()], each, SMALL_FONT_PX, SMALL_LINE_PX)),
+  const text = highest(
+    cells.map((c) => textHeight([c.trim()], each, SMALL_FONT_PX, SMALL_LINE_PX)),
   );
   return MD_ROW_PX + text - SMALL_LINE_PX;
 }

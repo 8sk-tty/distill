@@ -14,7 +14,7 @@ export interface Advisory {
   features: V02Feature[];
 }
 
-/** The outcome for one input; `--json` prints these as they are. */
+/** The outcome for one input; `--json` prints these as they are. Long keys and ids are clipped. */
 export interface FileResult {
   file: string;
   valid: boolean;
@@ -41,6 +41,20 @@ export function failure(
     advisories: [],
     error: { code, message },
   };
+}
+
+const MAX_NAME = 200;
+
+const clip = (name: string) =>
+  name.length > MAX_NAME ? `${name.slice(0, MAX_NAME).replace(/[\uD800-\uDBFF]$/, "")}…` : name;
+
+/**
+ * Keys and ids are as long as the document likes and repeat in every diagnostic about them: enough
+ * of them make the output too large to write, and the other files would go unreported.
+ */
+function clipNames(d: Diagnostic): Diagnostic {
+  const path = d.path.map((part) => (typeof part === "string" ? clip(part) : part));
+  return { ...d, path, ...(d.blockId === undefined ? {} : { blockId: clip(d.blockId) }) };
 }
 
 const isCustom = (d: Diagnostic) => d.code === "unknown_custom_block";
@@ -81,12 +95,13 @@ export function validate(
   }
 
   const parsed = safeParseDocument(input, options);
-  const diagnostics = parsed.diagnostics.filter((d) => !isCustom(d));
+  const reported = parsed.diagnostics.map(clipNames);
+  const diagnostics = reported.filter((d) => !isCustom(d));
   return {
     file,
     valid: parsed.success && diagnostics.every((d) => d.severity !== "error"),
     diagnostics,
-    unchecked: parsed.diagnostics.filter(isCustom),
+    unchecked: reported.filter(isCustom),
     advisories: parsed.success
       ? advise(input, parsed.document.minRenderer, options.rendererVersion)
       : [],

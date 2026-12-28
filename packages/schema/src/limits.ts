@@ -7,7 +7,7 @@ import type { ParsedDocument } from "./parse.ts";
 export interface DistillLimits {
   /** Nesting of blocks, 1–32. */
   maxDepth: number;
-  /** Blocks in the document. The replicas of a `repeat` are not counted. */
+  /** Blocks in the document. The replicas of a `repeat` count in `maxTotalReplicas`. */
   maxBlocks: number;
   /** Rows of one inline or url dataset. */
   maxRowsPerDataset: number;
@@ -27,6 +27,16 @@ export interface DistillLimits {
   maxCharts: number;
   /** Rows × series of one chart, after the filters. */
   maxPointsPerChart: number;
+  /** Replicas of every `repeat` in the document together. */
+  maxTotalReplicas: number;
+  /**
+   * Cells that every table in the document may draw together: the rows on screen without
+   * virtualization, and the rows on paper.
+   */
+  maxTableCells: number;
+  maxSeriesPerChart: number;
+  /** Slides, on screen and on paper. */
+  maxSlides: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<DistillLimits> = Object.freeze({
@@ -42,6 +52,10 @@ export const DEFAULT_LIMITS: Readonly<DistillLimits> = Object.freeze({
   maxClaimsPerInsight: 50,
   maxCharts: 300,
   maxPointsPerChart: 10_000,
+  maxTotalReplicas: 2_000,
+  maxTableCells: 125_000,
+  maxSeriesPerChart: 500,
+  maxSlides: 1_000,
 });
 
 /** Limits a host can only lower: recursion depth, and the two that the JSON Schema fixes. */

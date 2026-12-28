@@ -1,4 +1,5 @@
 // The computed-height method (m4.md §3.1 「計算だけの高さ」), for blocks that are not containers.
+import { highest } from "./extrema.ts";
 import type { Block, BlockNode, KpiItem, OkBlockNode } from "@8sk-tty/distill-schema";
 import { pickComparisons } from "../../blocks/kpi-grid/logic.ts";
 import { presentText } from "../../blocks/present-text.ts";
@@ -84,9 +85,8 @@ function kpiCardHeight(items: readonly KpiItem[], width: number): number {
   const label = (item: KpiItem) =>
     textHeight([String(item.label)], width, KPI_LABEL_FONT_PX, KPI_LABEL_LINE_PX) -
     KPI_LABEL_LINE_PX;
-  return Math.max(
-    KPI_CARD_PX,
-    ...items.map(
+  return highest(
+    items.map(
       (item) =>
         KPI_CARD_BASE_PX +
         label(item) +
@@ -95,6 +95,7 @@ function kpiCardHeight(items: readonly KpiItem[], width: number): number {
         (item.target?.achievement === undefined ? 0 : KPI_BAR_PX) +
         (item.sparkline?.values.length ? KPI_SPARKLINE_PX : 0),
     ),
+    KPI_CARD_PX,
   );
 }
 

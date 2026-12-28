@@ -152,7 +152,9 @@ export function planSeries(input: {
     // Scatter points stand at their own values: `stacked` does not move them (nor their marks).
     const stackGroup = cp.stacked && cp.chartType !== "scatter" ? `${axis}:${k}` : undefined;
     if (stackGroup !== undefined && k === "line" && !isHidden) {
-      lineGroups.set(stackGroup, [...(lineGroups.get(stackGroup) ?? []), s.field]);
+      const group = lineGroups.get(stackGroup);
+      if (group === undefined) lineGroups.set(stackGroup, [s.field]);
+      else group.push(s.field);
     }
     return {
       field: s.field,

@@ -621,3 +621,29 @@ describe("refs in a print copy drawn under a screen renderer (the hidden print c
     expect(line).toContain("1 <bdi>Shown</bdi>");
   });
 });
+
+describe("many refs into one switch", () => {
+  test("the switch is resolved once, not once per ref", () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `m${i}`);
+    const parsed = safeParseDocument(
+      documentOf({
+        id: "sw",
+        type: "switch",
+        props: { control: "tabs" },
+        children: ids.map((id) => md(id, id)),
+      }),
+    );
+    if (!parsed.success || parsed.document.root.status !== "ok") throw new Error("root");
+    const start = performance.now();
+    const views = resolveRefs({
+      root: parsed.document.root,
+      refs: ids.map((blockId) => ({ blockId })),
+      mode: "dashboard",
+      tier: "wide",
+      target: "screen",
+      switchState: { sw: "m1" },
+    });
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(views.flatMap((v) => (v.path === undefined ? [] : [v.blockId]))).toEqual(["m1"]);
+  });
+});

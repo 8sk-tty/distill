@@ -59,13 +59,15 @@ function onColumn(
       };
     case "multi_select": {
       if (!Array.isArray(value)) return undefined;
+      // One list for every bound column of a kind: a selection can be long.
       const texts = value.filter((v): v is string => typeof v === "string");
+      let numbers: number[] | undefined;
       return (column) => {
         const wanted: (string | number)[] =
           column.type === "string"
-            ? [...texts]
+            ? texts
             : column.type === "number"
-              ? texts.map(toNumber).filter((n) => n !== undefined)
+              ? (numbers ??= texts.map(toNumber).filter((n) => n !== undefined))
               : [];
         return wanted.length === 0 ? undefined : { field: column.key, op: "in", value: wanted };
       };
@@ -79,17 +81,19 @@ function onColumn(
       if (!range) return undefined;
       // The upper bound is exclusive: the start of the day after the selected end.
       const end = range.to === undefined ? undefined : nextDay(range.to);
+      const bounds = (bound: (day: string) => string) => ({
+        ...(range.from === undefined ? {} : { gte: bound(range.from) }),
+        ...(end === undefined ? {} : { lt: bound(end) }),
+      });
+      // Worked out once however many columns are bound: the time zone arithmetic is slow.
+      let times: ReturnType<typeof bounds> | undefined;
       return (column) => {
         if (column.type !== "date" && column.type !== "datetime") return undefined;
-        const bound = (day: string) => (column.type === "date" ? day : startOfDay(day, timeZone()));
-        return {
-          field: column.key,
-          op: "range",
-          value: {
-            ...(range.from === undefined ? {} : { gte: bound(range.from) }),
-            ...(end === undefined ? {} : { lt: bound(end) }),
-          },
-        };
+        const value =
+          column.type === "date"
+            ? bounds((day) => day)
+            : (times ??= bounds((day) => startOfDay(day, timeZone())));
+        return { field: column.key, op: "range", value };
       };
     }
     default:
@@ -107,7 +111,7 @@ function columnsOf(document: ParsedDocument, datasetId: string): readonly Column
 
 /**
  * The filters with a value that are bound to the dataset, in document order, each with one
- * condition per bound column (in binding order). `exclude` leaves one filter out: a chart is not
+ * condition per bound column (in binding order; a column bound again adds none). `exclude` leaves one filter out: a chart is not
  * filtered by the filter its own `crossFilter` writes (m5.md §3.1). Never throws on what the state holds.
  */
 export function resolveDatasetFilters(
@@ -133,7 +137,7 @@ export function resolveDatasetFilters(
     if (!condition) continue;
     const columns = columnsOf(document, datasetId);
     const conditions: ResolvedCondition[] = [];
-    for (const { field } of bindings) {
+    for (const field of new Set(bindings.map((b) => b.field))) {
       const column = columns.find((c) => c.key === field);
       const made = column && condition(column);
       if (made) conditions.push(made);

@@ -6,6 +6,8 @@ export const REF_PAGE_SIZE = 100;
 export const MAX_REQUEST_PAGE_SIZE = 500;
 /** Default print.maxRows (design ch.7). */
 export const DEFAULT_PRINT_MAX_ROWS = 500;
+/** Most rows a table on screen draws at once; a longer one is virtualized. `maxTableCells` counts them. */
+export const MAX_PLAIN_TABLE_ROWS = 200;
 
 /**
  * The page size of a slides table's `complete` request on screen with this `maxRows`: maxRows up to

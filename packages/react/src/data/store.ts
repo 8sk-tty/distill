@@ -52,7 +52,7 @@
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
 //   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
 //   has `retry()` on screen only, never in a print tree or a snapshot.
-import { cutRows, replicaRows } from "@8sk-tty/distill-schema/internal";
+import { cutRows, groupReplicaRows, replicaRows } from "@8sk-tty/distill-schema/internal";
 import {
   applyTransform,
   DEFAULT_LIMITS,
@@ -73,6 +73,7 @@ import {
 import type {
   CursorResolver,
   CursorResolverQuery,
+  Resolver,
   RowsResolver,
   DatasetState,
   InlineDatasetState,
@@ -171,11 +172,11 @@ export interface DataStore {
   residentPages(sourceKey?: string): number;
 }
 
-/** The one `urlHandler` call of a `url` dataset and what came of it. */
 /** The rows of one replica of a `repeat`; all of them for any other block. */
 const rowsOfReplica = (rows: Row[], replica: DataRequest["replica"]): Row[] =>
   replica ? replicaRows(rows, replica.by, replica.value) : rows;
 
+/** The one `urlHandler` call of a `url` dataset and what came of it. */
 interface UrlFetch {
   status: "loading" | "loaded" | "failed";
   rows: Row[];
@@ -504,6 +505,11 @@ export function resolveStore(
   return { datasets: options.datasets, store: createDataStore(next, config) };
 }
 
+/** `resolvers[sourceKey]`, own keys only (a source key can be any string a document says). */
+function resolverOf(options: DataStoreOptions, sourceKey: string): Resolver | undefined {
+  return Object.hasOwn(options.resolvers, sourceKey) ? options.resolvers[sourceKey] : undefined;
+}
+
 /** `cursorResolvers[sourceKey]`, own keys only (a source key can be any string a document says). */
 function cursorResolverOf(
   options: DataStoreOptions,
@@ -532,6 +538,11 @@ class Store implements DataStore {
   private readonly headValidated = new Set<string>();
   private readonly reportedColumns = new Map<string, Set<number>>();
   private readonly inlineSorted = new Map<string, WeakRef<InlineResult>>();
+  /** The rows of every replica of a repeat, by its dataset's rows and `by`: read once for all of them. */
+  private readonly replicaGroups = new WeakMap<
+    Row[],
+    Map<string, ReturnType<typeof groupReplicaRows<Row>>>
+  >();
   private readonly inlineConsumers = new Set<Consumer>();
   /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
   private clock = 0;
@@ -584,7 +595,7 @@ class Store implements DataStore {
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
-      if (!(g.cursor ? cursorResolverOf(options, g.sourceKey) : options.resolvers[g.sourceKey]))
+      if (!(g.cursor ? cursorResolverOf(options, g.sourceKey) : resolverOf(options, g.sourceKey)))
         continue;
       let cleared = false;
       // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
@@ -647,7 +658,7 @@ class Store implements DataStore {
     }
     const resolver = ds.cursor
       ? cursorResolverOf(this.options, ds.sourceKey)
-      : this.options.resolvers[ds.sourceKey];
+      : resolverOf(this.options, ds.sourceKey);
     const blockId = options.blockId ?? "";
     // The caller reports what this did not (an unknown dataset, a request that cannot be built).
     const reported = () => {
@@ -1651,7 +1662,7 @@ class Store implements DataStore {
     if (seed) seed.used = true;
     const resolver = seed
       ? () => Promise.resolve(seed.result)
-      : this.options.resolvers[g.sourceKey];
+      : resolverOf(this.options, g.sourceKey);
     if (!resolver) {
       this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
       return;
@@ -2006,6 +2017,16 @@ class Store implements DataStore {
       : this.readRef(c, ds, purpose, maxRows, partial);
   }
 
+  /** Not for an export, whose rows go to the caller: these arrays are shared between draws. */
+  private drawnRowsOf(rows: Row[], replica: DataRequest["replica"]): Row[] {
+    if (!replica) return rows;
+    let byColumn = this.replicaGroups.get(rows);
+    if (!byColumn) this.replicaGroups.set(rows, (byColumn = new Map()));
+    let group = byColumn.get(replica.by);
+    if (!group) byColumn.set(replica.by, (group = groupReplicaRows(rows, replica.by)));
+    return group(replica.value);
+  }
+
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): InlineResult {
     // The consumer's filtered, transformed, then sorted rows (m3.md 3.14, A-14: the filters of M2 run
     // first, then the block's transform: filter, sort, limit, pick; then the table's own sort). A result lives as long as a consumer holds it
@@ -2017,7 +2038,7 @@ class Store implements DataStore {
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
-      const filtered = filterRows(rowsOfReplica(ds.rows, c.replica), ds.columns, c.filters);
+      const filtered = filterRows(this.drawnRowsOf(ds.rows, c.replica), ds.columns, c.filters);
       // `pick` narrows only the columns that are shown; the rows keep every cell, and the sort below
       // reads the dataset's own columns, so a group key that `pick` hides still orders the rows.
       const kept = applyTransform({ columns: ds.columns, rows: filtered }, c.transform, {

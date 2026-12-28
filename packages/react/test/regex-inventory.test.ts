@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { SEMVER_PATTERN } from "../../schema/src/semver.ts";
 import { UNSAFE_TEXT } from "../../schema/src/filter-state.ts";
+import { FORMULA_START, INNER_RUN } from "../src/blocks/table/csv.ts";
 
 const PACKAGES = join(import.meta.dir, "../..");
 
@@ -112,13 +113,31 @@ const CALLS: Record<string, readonly RegExp[]> = {
   "schema/src/semver.ts .regex(SEMVER_PATTERN": [],
   "react/src/filters/search.tsx RegExp(UNSAFE_TEXT": [new RegExp(UNSAFE_TEXT, "g")],
   "react/src/blocks/insight/markdown-text.ts RegExp(`${": [new RegExp("\uE000(\\d+);", "g")],
+  "react/src/blocks/table/csv.ts RegExp(`^(?:[\\\\t\\\\r\\\\n]|[${": [FORMULA_START],
+  "react/src/blocks/table/csv.ts RegExp(`([;\\\\t\\\\r\\\\n][${": [INNER_RUN],
 };
 
 const EXPECTED: readonly string[] = [
   String.raw`cli/src/text.ts /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
   String.raw`cli/src/text.ts /[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
+  String.raw`cli/src/validate.ts /[\uD800-\uDBFF]$/`,
   String.raw`cli/src/validate.ts /^\u{feff}/u`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[ ,.:;'|!iIjl]/`,
+  String.raw`react/src/blocks/markdown/cost.ts /(?:^|[^\\])(?:\\\\)*\|$/`,
+  String.raw`react/src/blocks/markdown/cost.ts /\\[\\|]|\|/g`,
+  String.raw`react/src/blocks/markdown/cost.ts /\r\n?|\n/`,
+  String.raw`react/src/blocks/markdown/cost.ts /\|$/`,
+  String.raw`react/src/blocks/markdown/cost.ts /^ {0,3}(?:[-+*]|1([.)]))[ \t]+[^ \t]/`,
+  String.raw`react/src/blocks/markdown/cost.ts /^( {0,3})(\d{1,9}[.)])[ \t]+[^ \t]/`,
+  String.raw`react/src/blocks/markdown/cost.ts /^ {0,3}\|/`,
+  String.raw`react/src/blocks/markdown/cost.ts /^[ \t]*$/`,
+  String.raw`react/src/blocks/markdown/cost.ts /^[ \t]*:?-+:?[ \t]*$/`,
+  String.raw`react/src/blocks/markdown/cost.ts /(?:[!"')*,.:;?\]_~]|&[A-Za-z]*;?)+/g`,
+  String.raw`react/src/blocks/markdown/cost.ts /[\p{P}\p{S}]/u`,
+  String.raw`react/src/blocks/markdown/cost.ts /[^\s<]+/g`,
+  "react/src/blocks/markdown/cost.ts /\\\\[\\s\\S]|\\*+|_+|~+|[\\n\\r`<>[\\]()&!]/g",
+  String.raw`react/src/blocks/markdown/cost.ts /\s/`,
+  String.raw`react/src/blocks/markdown/cost.ts /www\.|https?:\/\//gi`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[()tfr\-/]/`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[0-9]/`,
   "react/src/blocks/chart/adapters/heatmap-logic.ts /[mwMW@%…]/",
@@ -149,13 +168,12 @@ const EXPECTED: readonly string[] = [
   "react/src/blocks/insight/markdown-text.ts RegExp(`${",
   String.raw`react/src/blocks/markdown/href.ts /^(?:https?|mailto):/i`,
   String.raw`react/src/blocks/markdown/href.ts /^https?:/i`,
-  String.raw`react/src/blocks/markdown/limits.ts /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])|\[\^(?:\\.|[^\\\]\s]){1,999}\]:)/y`,
+  String.raw`react/src/blocks/markdown/limits.ts /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])|\[\^(?:\\[^ \t]|[^\\\] \t]){1,999}\]:)/y`,
   String.raw`react/src/blocks/markdown/limits.ts /\r\n?|\n/`,
   String.raw`react/src/blocks/markdown/limits.ts /^[ \t]*(?:-[- \t]*|\*[* \t]*)$/`,
   String.raw`react/src/blocks/table/csv.ts /(?<![\s.])[\s.]+$/`,
   String.raw`react/src/blocks/table/csv.ts /[",;\t\r\n]/`,
   String.raw`react/src/blocks/table/csv.ts /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069<>:"/\\|?*]/gu`,
-  String.raw`react/src/blocks/table/csv.ts /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20\uFE66\uFE62\uFE63\uFE6B\u2212]/`,
   String.raw`react/src/blocks/table/csv.ts /^[\p{Default_Ignorable_Code_Point}\s.\u2800]*$/u`,
   String.raw`react/src/blocks/table/csv.ts /^[\s.]+/`,
   String.raw`react/src/blocks/table/fit-columns.ts /[ \u2009]+/`,
@@ -198,6 +216,8 @@ const EXPECTED: readonly string[] = [
   String.raw`react/src/slides/titles.ts /[\u3040-\u30ff\u3400-\u9fff]/`,
   String.raw`react/src/theme/index.ts /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/`,
   String.raw`react/src/ui/choice-keys.ts /[A-Za-z0-9-]/`,
+  "react/src/blocks/table/csv.ts RegExp(`([;\\\\t\\\\r\\\\n][${",
+  "react/src/blocks/table/csv.ts RegExp(`^(?:[\\\\t\\\\r\\\\n]|[${",
   String.raw`schema/src/blocks/props.ts /^(?:data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s\u0000-\u001F\u007F-\u009F]+)$/`,
   String.raw`schema/src/dataset.ts /^https?:\/\/[^\s\u0000-\u001F\u007F-\u009F/?#][^\s\u0000-\u001F\u007F-\u009F]*$/`,
   "schema/src/document.ts .regex(/…/",

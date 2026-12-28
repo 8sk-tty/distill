@@ -5,8 +5,16 @@ import type { Column, Row } from "../../types.ts";
 const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula. Besides the ASCII ones: the
 // full-width ＝ ＋ － ＠, the small ﹦ ﹢ ﹣ ﹫ and the minus sign −, because Japanese spreadsheet input
-// can treat them as formulas.
-const FORMULA_START = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20\uFE66\uFE62\uFE63\uFE6B\u2212]/;
+// can treat them as formulas. Blanks and invisible characters before the sign may be skipped.
+const SIGNS = "=+\\-@\\uFF1D\\uFF0B\\uFF0D\\uFF20\\uFE66\\uFE62\\uFE63\\uFE6B\\u2212";
+const SKIPPED = "\\s\\p{Cc}\\u200B-\\u200D\\u2060";
+export const FORMULA_START = new RegExp(`^(?:[\\t\\r\\n]|[${SKIPPED}]*[${SIGNS}])`, "u");
+// A reader that splits on `;`, tab or line breaks only does not see the quote of a later field, so
+// there a new cell can start inside the value. The same is skipped before a sign, and `""=1` reads as `=1`.
+// The first group is a delimiter and the blanks after it (more delimiters among them), the second a
+// formula sign if one follows. Each run is matched once, so a long one takes linear time.
+export const INNER_RUN = new RegExp(`([;\\t\\r\\n][${SKIPPED}"]*)([${SIGNS}])?`, "gu");
+const DELIMITERS = [";", "\t", "\r", "\n"];
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.
 const NEEDS_QUOTES = /[",;\t\r\n]/;
@@ -27,9 +35,27 @@ export interface CsvFile {
   text: string;
 }
 
-/** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
+/**
+ * `run` with a `'` after its last delimiter. One is enough: a cell that starts earlier in the run
+ * still meets it before the sign. It never splits a CRLF.
+ */
+function guarded(run: string): string {
+  const at = Math.max(...DELIMITERS.map((delimiter) => run.lastIndexOf(delimiter))) + 1;
+  return `${run.slice(0, at)}'${run.slice(at)}`;
+}
+
+/**
+ * One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. The first field of
+ * a line is no exception: a quote that such a reader left open in the line before ends at its quote.
+ */
 function field(value: string | number | boolean): string {
-  const text = typeof value === "string" && FORMULA_START.test(value) ? `'${value}` : String(value);
+  let text = String(value);
+  if (typeof value === "string") {
+    text = text.replace(INNER_RUN, (all, run: string, sign: string | undefined) =>
+      sign === undefined ? all : guarded(run) + sign,
+    );
+    if (FORMULA_START.test(value)) text = `'${text}`;
+  }
   return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

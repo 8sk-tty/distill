@@ -76,16 +76,22 @@ function related(a: string, b: string, switches: readonly (readonly string[])[])
   });
 }
 
-/** The paths of the switches that chose something the plan shows. */
-const switchPaths = (slides: readonly PlannedSlide[]): string[][] =>
-  slides
-    .flatMap((slide) => [slide, ...slide.items].flatMap((part) => part.switches ?? []))
-    .map((node) => segments(node.path));
+/** The paths of the switches that chose something the plan shows, each once. */
+const switchPaths = (slides: readonly PlannedSlide[]): string[][] => {
+  const paths = new Set<string>();
+  for (const slide of slides)
+    for (const part of [slide, ...slide.items])
+      for (const node of part.switches ?? []) paths.add(node.path);
+  return [...paths].map(segments);
+};
 
 /**
  * The slide with the first block, from the reader's slide on in reading order, that the new plan
  * still has: the same block, else one related to it. A slide without blocks (a title-only cover)
  * is known by its section.
+ *
+ * The parts of a block split over slides share its path, and a search that found nothing for one of
+ * them finds nothing for the others: each path is searched once.
  */
 function followSurvivor(
   slides: readonly PlannedSlide[],
@@ -93,6 +99,8 @@ function followSurvivor(
   { before, at }: ShownFollow,
 ): number | undefined {
   const switches = switchPaths(before);
+  const gone = new Set<string>();
+  const unrelated = new Set<string>();
   for (const { section, items } of before.slice(at)) {
     if (items.length === 0 && section) {
       const found =
@@ -104,15 +112,28 @@ function followSurvivor(
     }
     // Every block of the slide as it is first, then as related content.
     for (const { node, table, replicas } of items) {
+      const { path } = node;
+      if (gone.has(path)) continue;
       const start = (table ?? replicas)?.start;
-      const found = followBlock(slides, drawn, { path: node.path, start });
+      const found = followBlock(slides, drawn, { path, start });
       if (found !== undefined) return found;
+      gone.add(path);
     }
     for (const { node } of items) {
+      const { path } = node;
+      if (unrelated.has(path)) continue;
+      // The new plan's blocks repeat too: each is compared with this path once.
+      const seen = new Map<string, boolean>();
+      const isRelated = (other: string) => {
+        let known = seen.get(other);
+        if (known === undefined) seen.set(other, (known = related(other, path, switches)));
+        return known;
+      };
       const found = followSlide(slides, drawn, (slide) =>
-        slide.items.some((item) => related(item.node.path, node.path, switches)),
+        slide.items.some((item) => isRelated(item.node.path)),
       );
       if (found !== undefined) return found;
+      unrelated.add(path);
     }
   }
   return undefined;

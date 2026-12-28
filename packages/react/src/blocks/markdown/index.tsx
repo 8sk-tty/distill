@@ -306,7 +306,7 @@ export function MarkdownContent({
       code: "markdown_too_complex",
       // One field for every text of the block, so a block is reported once.
       field: ["props"],
-      message: `This text is over ${MARKDOWN_MAX_CODE_POINTS} characters, nested too deeply (in a line or as a whole), has too many table cells or links to long addresses, or cannot be parsed, so it is shown without formatting.`,
+      message: `This text is over ${MARKDOWN_MAX_CODE_POINTS} characters, nested too deeply (in a line or as a whole), has too many table cells, emphasis or link marks, or links to long addresses, or cannot be parsed, so it is shown without formatting.`,
     });
   }, [plain, blockId, report]);
   if (formatted !== undefined) return formatted;

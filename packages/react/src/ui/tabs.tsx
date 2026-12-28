@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useId } from "react";
 import type { ChoiceProps } from "../internal/contracts.ts";
-import { choiceListId, choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
+import { choiceListId, choicePanelId, escapeIdPart, nextChoiceIndex } from "./choice-keys.ts";
 
 /**
  * `ChoiceProps` plus an optional `id`: the switch container passes the same id to `Tabs` and to
@@ -24,6 +24,8 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
   const selectedIndex = items.findIndex((i) => i.id === value);
   // With no matching value the first tab stays reachable with Tab.
   const tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
+  // The tab ids are `choiceTabId`; `base` can be long, so it is escaped once for all the tabs.
+  const tabIdPrefix = `${choiceListId(base)}_tab_`;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Leave browser / OS shortcuts alone (Alt+ArrowLeft = back, Cmd+ArrowLeft, Ctrl+Home ...).
@@ -59,7 +61,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
             key={item.id}
             type="button"
             role="tab"
-            id={choiceTabId(base, item.id)}
+            id={tabIdPrefix + escapeIdPart(item.id)}
             aria-selected={selected}
             // Only the selected tab, and only when the container passed `id`: the switch renders just the
             // selected panel, so other tabs would point at an element that does not exist.

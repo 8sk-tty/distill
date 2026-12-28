@@ -23,6 +23,9 @@ describe("candidateShowsOwnTitle (no duplicate heading in printAs all)", () => {
       expect(candidateShowsOwnTitle(okNode("x", { type, title: "T" }))).toBe(true);
     }
   });
+  test("a titled callout renders its title itself, so the switch adds no heading", () => {
+    expect(candidateShowsOwnTitle(okNode("x", { type: "callout", title: "T" }))).toBe(true);
+  });
   test("untitled candidates show no title of their own", () => {
     expect(candidateShowsOwnTitle(okNode("x", { type: "chart" }))).toBe(false);
   });

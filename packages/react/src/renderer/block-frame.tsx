@@ -61,6 +61,17 @@ const toldToSlots = <B extends { id: string }>(
   replica: { repeatId: string } | undefined,
 ) => (replica ? { ...block, id: replica.repeatId } : block);
 
+/** What the reader is told in place of a block that is over a limit of the document. */
+const LIMIT_MESSAGES: ReadonlyMap<
+  string,
+  "chartLimit" | "chartTooManySeries" | "tableLimit" | "repeatLimit"
+> = new Map([
+  ["charts_limit_exceeded", "chartLimit"],
+  ["chart_series_limit_exceeded", "chartTooManySeries"],
+  ["table_cells_limit_exceeded", "tableLimit"],
+  ["replicas_limit_exceeded", "repeatLimit"],
+] as const);
+
 export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
   const ctx = useRenderContext();
   const internals = useInternals();
@@ -76,9 +87,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           <Fallback
             kind="invalid"
             title={node.title}
-            message={
-              node.reason === "charts_limit_exceeded" ? messages.chartLimit : messages.invalidBlock
-            }
+            message={messages[LIMIT_MESSAGES.get(node.reason) ?? "invalidBlock"]}
             blockId={node.id}
           />
         </BreakTarget>

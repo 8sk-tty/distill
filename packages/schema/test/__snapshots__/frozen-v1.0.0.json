@@ -304,6 +304,7 @@
         "\"chart_option_ignored\"",
         "\"chart_props_invalid\"",
         "\"chart_ref_dataset\"",
+        "\"chart_series_limit_exceeded\"",
         "\"charts_limit_exceeded\"",
         "\"claim_invalid\"",
         "\"claim_mismatch\"",
@@ -336,11 +337,13 @@
         "\"renderer_too_old\"",
         "\"repeat_invalid\"",
         "\"repeat_limit_exceeded\"",
+        "\"replicas_limit_exceeded\"",
         "\"root_invalid\"",
         "\"root_not_container\"",
         "\"sparkline_invalid\"",
         "\"string_too_long\"",
         "\"switch_default_not_found\"",
+        "\"table_cells_limit_exceeded\"",
         "\"table_reference_removed\"",
         "\"timezone_invalid\"",
         "\"transform_invalid\"",
@@ -453,6 +456,22 @@
           "type": "number"
         },
         "maxPointsPerChart": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxTotalReplicas": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxTableCells": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxSeriesPerChart": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxSlides": {
           "optional": false,
           "type": "number"
         }
@@ -3905,6 +3924,42 @@
         ]
       }
     },
+    "too many replicas in the document": {
+      "tolerant": {
+        "replicas_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "replicas_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many series": {
+      "tolerant": {
+        "chart_series_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_series_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many table cells": {
+      "tolerant": {
+        "table_cells_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "table_cells_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
     "text too long": {
       "tolerant": {
         "string_too_long": [
@@ -4057,6 +4112,10 @@
     "limits.maxClaimsPerInsight": 50,
     "limits.maxCharts": 300,
     "limits.maxPointsPerChart": 10000,
+    "limits.maxTotalReplicas": 2000,
+    "limits.maxTableCells": 125000,
+    "limits.maxSeriesPerChart": 500,
+    "limits.maxSlides": 1000,
     "repeat.props.max": 24,
     "report print maxRows": 500,
     "ref page size": 100,

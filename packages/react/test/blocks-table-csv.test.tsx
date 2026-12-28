@@ -74,7 +74,7 @@ describe("csv: layout", () => {
   });
 
   test("semicolons are quoted too: some spreadsheet locales split on them", () => {
-    expect(cellOf("string", "a;=1+1")).toBe('"a;=1+1"');
+    expect(cellOf("string", "a;=1+1")).toBe(`"a;'=1+1"`);
     expect(toCsv([{ key: "k", label: "Size; cm", type: "string" }], [])).toBe(
       `${BOM}"Size; cm"\r\n`,
     );
@@ -83,7 +83,7 @@ describe("csv: layout", () => {
   });
 
   test("tabs are quoted too: some imports split on them", () => {
-    expect(cellOf("string", "a\t=1+1")).toBe('"a\t=1+1"');
+    expect(cellOf("string", "a\t=1+1")).toBe(`"a\t'=1+1"`);
   });
 });
 
@@ -176,9 +176,11 @@ describe("csv: formula guard", () => {
     expect(cellOf("string", value)).toBe(expected);
   });
 
-  test("only the first character counts", () => {
+  test("only the first visible character counts", () => {
     expect(cellOf("string", "a=1")).toBe("a=1");
-    expect(cellOf("string", " =1")).toBe(" =1");
+    expect(cellOf("string", " a=1")).toBe(" a=1");
+    for (const blank of [" ", "  ", "\u3000", "\u00a0", "\u200b", "\ufeff", "\u0001"])
+      expect(cellOf("string", `${blank}=1`)).toBe(`'${blank}=1`);
   });
 
   test("headers are guarded too, from the label or the key", () => {
@@ -574,5 +576,84 @@ describe("csv: a failed export reaches onError", () => {
       blockId: "orders",
       error: cause,
     });
+  });
+});
+
+/** The cells a spreadsheet that splits on `delimiter` alone reads: a quote opens a field at its start only. */
+function readWith(delimiter: string, csv: string): string[] {
+  const end = `[${delimiter}\\r\\n]`;
+  const token = new RegExp(`((?:"(?:[^"]|"")*"?)?[^${delimiter}\\r\\n]*)(?:\\r\\n|${end}|$)`, "g");
+  return [...csv.slice(BOM.length).matchAll(token)].map((m) => {
+    const raw = m[1] as string;
+    const quoted = /^"((?:[^"]|"")*)"?([\s\S]*)$/.exec(raw);
+    return quoted ? (quoted[1] as string).replaceAll('""', '"') + (quoted[2] as string) : raw;
+  });
+}
+
+describe("csv: formula guard", () => {
+  const columns: Column[] = [
+    { key: "id", type: "string" },
+    { key: "v", type: "string" },
+    { key: "n", type: "number" },
+  ];
+  const formula = /^[\s\p{Cc}\u200B-\u200D\u2060]*[=+\-@\uFF1D]/u;
+  const liveCells = (csv: string) =>
+    [",", ";", "\t"]
+      .flatMap((delimiter) => readWith(delimiter, csv))
+      .filter((c) => formula.test(c) && !/^-\d+$/.test(c));
+
+  test.each([
+    "a;=1+1;b",
+    "a\t=1+1\tb",
+    "a\n=1+1",
+    "a\r\n =1+1",
+    'a;"=1+1;b',
+    "a; \uFF1D1+1",
+    "a;\u3000\u200B@SUM(A1)",
+    "a;\t =1+1",
+    'a\r\n"; "=1+1',
+    "a\r\n\r\n-1+1",
+  ])("%j starts no formula inside a column or its label", (value) => {
+    expect(liveCells(toCsv(columns, [{ id: "x", v: value, n: -5 }]))).toEqual([]);
+    expect(liveCells(toCsv(columns, [{ id: value, v: "x", n: -5 }]))).toEqual([]);
+    expect(liveCells(toCsv([columns[0]!, { key: "v", label: value, type: "string" }], []))).toEqual(
+      [],
+    );
+  });
+
+  test("a quote left open in the line before starts no formula in the first column", () => {
+    const rows = [
+      { id: "x", v: 'a;"', n: 1 },
+      { id: "c;=1+1", v: "y", n: 2 },
+    ];
+    expect(liveCells(toCsv(columns, rows))).toEqual([]);
+  });
+
+  test("a negative number of a number column stays a number", () => {
+    expect(toCsv(columns, [{ id: "x", v: "y", n: -5 }])).toBe(`${BOM}id,v,n\r\nx,y,-5\r\n`);
+  });
+
+  test("a run of delimiters before a sign gets one apostrophe, and keeps its line breaks", () => {
+    const written = (value: string) => toCsv([{ key: "v", type: "string" }], [{ v: value }]);
+    expect(written("Summary\r\n\r\n- item")).toBe(`${BOM}v\r\n"Summary\r\n\r\n'- item"\r\n`);
+    expect(written("a;\t =1")).toBe(`${BOM}v\r\n"a;\t' =1"\r\n`);
+  });
+
+  test("text without a formula after a delimiter is written as it is", () => {
+    const csv = toCsv(columns, [{ id: "x", v: "a; b\nc\td", n: 1 }]);
+    expect(csv).toBe(`${BOM}id,v,n\r\nx,"a; b\nc\td",1\r\n`);
+  });
+});
+
+describe("csv: a long run of line breaks", () => {
+  test("is read once, not once per break", () => {
+    const value = `a${"\n".repeat(100_000)}b;${" ".repeat(100_000)}=1`;
+    const start = performance.now();
+    const written = toCsv(
+      [{ key: "a" }, { key: "b" }].map((c) => ({ ...c, type: "string" }) as const),
+      [{ a: "x", b: value }],
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(written).toContain(`b;'${" ".repeat(100_000)}=1`);
   });
 });

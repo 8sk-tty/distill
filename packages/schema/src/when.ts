@@ -18,7 +18,11 @@ function holds({ op, value: wanted }: WhenCondition, value: FilterValue | undefi
   if (op === "set") return isSet(value);
   if (op === "unset") return !isSet(value);
   const list = wanted === undefined ? [] : Array.isArray(wanted) ? wanted : [wanted];
-  if (Array.isArray(value)) return value.some((v) => list.includes(v));
+  if (Array.isArray(value)) {
+    // Both can be long: a Set keeps the work to the sum of the two.
+    const among = new Set<unknown>(list);
+    return value.some((v) => among.has(v));
+  }
   return typeof value === "string" && value !== "" && list.includes(value);
 }
 

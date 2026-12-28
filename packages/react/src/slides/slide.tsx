@@ -1,4 +1,5 @@
 // One slide at its own size, 1280×720 (m4.md 3.4): title area, the planned blocks, footer band.
+import { highest, lowest } from "./plan/extrema.ts";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import {
   useCallback,
@@ -313,8 +314,8 @@ function Stack({
   children(node: OkBlockNode): ReactNode;
 }): ReactNode {
   const frames = [...group.frames];
-  const left = Math.min(...frames.map(([, f]) => f.x));
-  const right = Math.max(...frames.map(([, f]) => f.x + f.width));
+  const left = lowest(frames.map(([, f]) => f.x));
+  const right = highest(frames.map(([, f]) => f.x + f.width));
   return (
     <div style={{ position: "absolute", left, width: right - left, ...style }}>
       {frames.map(([node, f]) => (

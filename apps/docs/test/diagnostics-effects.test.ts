@@ -514,6 +514,35 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     shown: "上限より後のグラフは「グラフの数が上限を超えたため、表示していません」になる",
     check: (d) => expect(statuses(d)).toEqual(["ok", "invalid"]),
   },
+  replicas_limit_exceeded: {
+    ...frozen("too many replicas in the document"),
+    shown:
+      "残りの数まで `max` を下げる。残りが無ければ「繰り返しの数が上限を超えたため、表示していません」になる",
+    check: (d) => {
+      expect(statuses(d)).toEqual(["ok", "invalid"]);
+      expect(props(d).max).toBe(2);
+    },
+  },
+  chart_series_limit_exceeded: {
+    ...frozen("too many series"),
+    shown: "そのグラフは「系列が多すぎるため、グラフを表示していません」になる",
+    check: (d) => expect(statuses(d)).toEqual(["invalid"]),
+  },
+  table_cells_limit_exceeded: {
+    ...frozen("too many table cells"),
+    shown:
+      "印刷する行を減らす。画面の分も入らない表は「表の量が上限を超えたため、表示していません」になる",
+    check: (d) => {
+      expect(statuses(d)).toEqual(["invalid"]);
+      const rows = Array.from({ length: 300 }, () => DATASET.rows[0]);
+      const printed = parsed(doc([table()], { datasets: { d: { ...DATASET, rows } } }), {
+        limits: { maxTableCells: 750 },
+      });
+      const block = printed.root?.status === "ok" ? printed.root.children[0] : undefined;
+      if (block?.status !== "ok") throw new Error("not drawn");
+      expect((block.block as { print?: object }).print).toEqual({ maxRows: 249 });
+    },
+  },
   diagnostics_truncated: {
     ...frozen("one id used many times"),
     shown: "画面は変わらない（診断の一覧を打ち切った知らせ）",

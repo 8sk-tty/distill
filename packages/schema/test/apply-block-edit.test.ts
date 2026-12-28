@@ -535,3 +535,16 @@ describe("public surface", () => {
     expect(typeof root.applyBlockEdit).toBe("function");
   });
 });
+
+describe("applyBlockEdit: only what the parser draws", () => {
+  for (const type of ["divider", "not_a_type"])
+    test(`a block under "children" of a ${type} is not found`, () => {
+      const hidden = { id: type, type, children: [callout({ body: "hidden" })] };
+      const input = doc([hidden, callout()]);
+      const r = applyBlockEdit(input, { blockId: "c", op: "edit", callout: { body: "fixed" } });
+      if (!r.ok) throw new Error(r.reason);
+      const [first, second] = (r.document as { root: { children: Obj[] } }).root.children;
+      expect(first).toEqual(hidden);
+      expect((second as Obj & { props: Obj }).props.body).toBe("fixed");
+    });
+});

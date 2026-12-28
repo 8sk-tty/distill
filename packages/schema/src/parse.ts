@@ -55,6 +55,7 @@ import {
 } from "./filter.ts";
 import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
 import { cutRows, repeatMax, resolveLimits, type DistillLimits } from "./limits.ts";
+import { DEFAULT_PRINT_MAX_ROWS, MAX_PLAIN_TABLE_ROWS } from "./page-size.ts";
 import { DEFAULT_REPEAT_MAX, expandRepeat } from "./repeat.ts";
 import { compareSemver, isSemver } from "./semver.ts";
 import { colorSchemeSchema, paletteSchema, type DocumentTheme } from "./theme.ts";
@@ -129,6 +130,9 @@ export type DiagnosticCode =
   | "repeat_limit_exceeded"
   | "claims_limit_exceeded"
   | "charts_limit_exceeded"
+  | "replicas_limit_exceeded"
+  | "table_cells_limit_exceeded"
+  | "chart_series_limit_exceeded"
   // semantic (M9): stands for the diagnostics left out past the 100th of one unit and code
   | "diagnostics_truncated";
 
@@ -358,6 +362,9 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "repeat_limit_exceeded",
   "claims_limit_exceeded",
   "charts_limit_exceeded",
+  "replicas_limit_exceeded",
+  "table_cells_limit_exceeded",
+  "chart_series_limit_exceeded",
   "diagnostics_truncated",
 ]);
 
@@ -407,6 +414,9 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "repeat_limit_exceeded",
   "claims_limit_exceeded",
   "charts_limit_exceeded",
+  "replicas_limit_exceeded",
+  "table_cells_limit_exceeded",
+  "chart_series_limit_exceeded",
 ]);
 
 function report(
@@ -628,17 +638,26 @@ function clip(message: string): string {
   return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
 }
 
-/** The dataset, filter or block a diagnostic is about: its path and a key to count by. */
-function unitOf(path: DiagnosticPath, blockId: string | undefined): [string, DiagnosticPath] {
+/**
+ * The dataset, filter or block a diagnostic is about: its path and a key to count by. `short` stands
+ * in for a string in the key: a dataset key or block id is as long as its writer made it.
+ */
+function unitOf(
+  path: DiagnosticPath,
+  blockId: string | undefined,
+  short: (text: string) => string,
+): [string, DiagnosticPath] {
+  const keyOf = (at: DiagnosticPath) =>
+    JSON.stringify(at.map((part) => (typeof part === "string" ? short(part) : part)));
   if (path[0] === "datasets" || path[0] === "filters") {
     const at = path.slice(0, 2);
-    return [JSON.stringify(at), at];
+    return [keyOf(at), at];
   }
   let end = path[0] === "root" ? 1 : Math.min(path.length, 1);
   while (path[0] === "root" && path[end] === "children" && typeof path[end + 1] === "number")
     end += 2;
   const at = path.slice(0, end);
-  return [blockId === undefined ? JSON.stringify(at) : JSON.stringify(blockId), at];
+  return [blockId === undefined ? keyOf(at) : short(blockId), at];
 }
 
 /**
@@ -656,8 +675,14 @@ function capDiagnostics(ctx: Ctx): Diagnostic[] {
   }
   const groups = new Map<string, Group>();
   const out: Diagnostic[] = [];
+  const numbers = new Map<string, string>();
+  const short = (text: string) => {
+    let number = numbers.get(text);
+    if (number === undefined) numbers.set(text, (number = `#${numbers.size}`));
+    return number;
+  };
   const groupOf = (code: DiagnosticCode, path: DiagnosticPath, blockId?: string): Group => {
-    const [unit, at] = unitOf(path, blockId);
+    const [unit, at] = unitOf(path, blockId, short);
     const key = `${code} ${unit}`;
     let group = groups.get(key);
     if (!group) {
@@ -785,10 +810,21 @@ function isNewerWhenIssue(raw: unknown, issue: Issue, its: readonly Issue[]): bo
   const [top, index, key] = issue.path;
   if (top !== "when" || issue.path.length !== 3) return false;
   if (key === "op") return isUnknownEnumValue(raw, issue);
-  return (
-    key === "value" &&
-    its.some((o) => o.path[1] === index && o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
-  );
+  return key === "value" && newerWhenOps(raw, its).has(index as PropertyKey);
+}
+
+/** The conditions of one `when` whose `op` is a newer one, found once for all its issues. */
+const newerOps = new WeakMap<readonly Issue[], Set<PropertyKey | undefined>>();
+
+function newerWhenOps(raw: unknown, its: readonly Issue[]): Set<PropertyKey | undefined> {
+  let found = newerOps.get(its);
+  if (!found) {
+    found = new Set(
+      its.filter((o) => o.path[2] === "op" && isNewerWhenIssue(raw, o, its)).map((o) => o.path[1]),
+    );
+    newerOps.set(its, found);
+  }
+  return found;
 }
 
 /**
@@ -1023,6 +1059,21 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): voi
 }
 
 /**
+ * `schema.safeParse`, except that too many invalid values are one issue rather than an exception:
+ * Zod passes the issues of a nested list or record as call arguments, which the engine limits.
+ */
+function safely<T>(schema: z.ZodType<T>, value: unknown): z.ZodSafeParseResult<T> {
+  try {
+    return schema.safeParse(value);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    const message = "has too many invalid values to check";
+    const issues = [{ code: "custom", path: [], message }];
+    return { success: false, error: { issues } } as unknown as z.ZodSafeParseResult<T>;
+  }
+}
+
+/**
  * Validates one unit (block, dataset, filter...) with the strict schema.
  * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
  * Strict mode accepts nothing that the strict schema rejects.
@@ -1044,7 +1095,7 @@ function validateUnit<T>(
   let cloned = false;
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 4; attempt++) {
-    const r = schema.safeParse(current);
+    const r = safely(schema, current);
     if (r.success) {
       result.ok = true;
       result.data = r.data;
@@ -1103,7 +1154,7 @@ function validateUnit<T>(
             isUnknownEnumValue(current, i)),
       ),
     }));
-    result.dropped.push(...batch);
+    for (const entry of batch) result.dropped.push(entry);
     for (const [n, { repair }] of [...entries.entries()].reverse()) {
       makeWritable(current, repair.path, copied);
       if (repair.action !== "delete") setAt(current, repair.path, repair.value);
@@ -1178,7 +1229,7 @@ function parseMeta(ctx: Ctx, raw: unknown, found: CutNode | undefined): Meta {
   const current: Record<string, unknown> = { ...raw };
   const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 8; attempt++) {
-    const r = metaSchema.safeParse(current);
+    const r = safely(metaSchema, current);
     if (r.success) return r.data;
     // A field that a cut left incomplete goes without a second diagnostic.
     const silent = new Set(
@@ -1295,7 +1346,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${unknownKeys.join(", ")}`);
   const out: DocumentTheme = {};
   if (raw.palette !== undefined) {
-    const r = paletteSchema.safeParse(raw.palette);
+    const r = safely(paletteSchema, raw.palette);
     if (r.success) out.palette = r.data;
     else if (!limitBehind(found, r.error.issues, ["palette"])) {
       report(
@@ -1307,7 +1358,7 @@ function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
     }
   }
   if (raw.colorScheme !== undefined) {
-    const r = colorSchemeSchema.safeParse(raw.colorScheme);
+    const r = safely(colorSchemeSchema, raw.colorScheme);
     if (r.success) out.colorScheme = r.data;
     else
       report(
@@ -1666,9 +1717,26 @@ function lostConditions(written: unknown, bounded: unknown): number {
  */
 function dropMalformedDefault(raw: unknown): unknown {
   if (!isPlainObject(raw) || raw.defaultValue === undefined) return raw;
-  if (filterValueSchema.safeParse(raw.defaultValue).success) return raw;
+  if (safely(filterValueSchema, raw.defaultValue).success) return raw;
   const { defaultValue: _ignored, ...rest } = raw;
   return rest;
+}
+
+/**
+ * A custom block's schema is the host's code: one that throws fails its own block like an invalid
+ * value. Only its `safeParse` is caught, so errors of this library are not swallowed.
+ */
+function guarded(schema: z.ZodType): z.ZodType {
+  const safeParse = (value: unknown) => {
+    try {
+      return schema.safeParse(value);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      const message = `the props schema threw: ${reason}`;
+      return { success: false, error: { issues: [{ code: "custom", path: [], message }] } };
+    }
+  };
+  return { safeParse } as unknown as z.ZodType;
 }
 
 /** Semantic checks over the filters (ADR 0002 D-5). */
@@ -1749,6 +1817,14 @@ function defaultLeftTheChoices(
   return checkFilterValue(withChoices(filter, datasets), filter.defaultValue).value === undefined;
 }
 
+interface CheckedBinding {
+  binding: Filter["bindings"][number];
+  /** Its place in the written list. */
+  at: number;
+  source?: Dataset["type"];
+  problem?: string;
+}
+
 function usableBindings(
   ctx: Ctx,
   filter: Filter,
@@ -1757,25 +1833,36 @@ function usableBindings(
 ): { bindings: Filter["bindings"]; overLimit: boolean } {
   // Whether a binding goes because a limit took its column or its dataset.
   let overLimit = false;
-  const checked = filter.bindings.map(
-    (binding): { binding: typeof binding; source?: Dataset["type"]; problem?: string } => {
-      const name = binding.dataset;
-      const entry = Object.hasOwn(datasets, name) ? datasets[name] : undefined;
-      if (!entry) return { binding, problem: `dataset "${name}" is not defined` };
-      if (entry.status === "invalid") {
-        overLimit ||= LIMIT_REASONS.has(entry.reason);
-        return { binding, problem: `dataset "${name}" cannot be used` };
-      }
-      const ds = entry.dataset;
-      const column = ds.columns.find((c) => c.key === binding.field);
-      if (!column) {
-        overLimit ||= ctx.cutColumns.get(name)?.has(binding.field) ?? false;
-        return { binding, problem: `dataset "${name}" has no column "${binding.field}"` };
-      }
-      const problem = bindingProblem(filter, column);
-      return problem ? { binding, problem } : { binding, source: ds.type };
-    },
-  );
+  // The same dataset and field twice filter no more than once.
+  const distinct = new Map<string, { binding: Filter["bindings"][number]; at: number }>();
+  filter.bindings.forEach((binding, at) => {
+    const key = JSON.stringify([binding.dataset, binding.field]);
+    if (!distinct.has(key)) distinct.set(key, { binding, at });
+  });
+  // The columns of each dataset, by key: a filter may bind every column of a wide dataset.
+  const columnsOf = new Map<string, Map<string, Column>>();
+  const columnOf = (name: string, { columns }: Dataset, field: string): Column | undefined => {
+    let byKey = columnsOf.get(name);
+    if (!byKey) columnsOf.set(name, (byKey = new Map(columns.map((c) => [c.key, c]))));
+    return byKey.get(field);
+  };
+  const checked = [...distinct.values()].map(({ binding, at }): CheckedBinding => {
+    const name = binding.dataset;
+    const entry = Object.hasOwn(datasets, name) ? datasets[name] : undefined;
+    if (!entry) return { binding, at, problem: `dataset "${name}" is not defined` };
+    if (entry.status === "invalid") {
+      overLimit ||= LIMIT_REASONS.has(entry.reason);
+      return { binding, at, problem: `dataset "${name}" cannot be used` };
+    }
+    const ds = entry.dataset;
+    const column = columnOf(name, ds, binding.field);
+    if (!column) {
+      overLimit ||= ctx.cutColumns.get(name)?.has(binding.field) ?? false;
+      return { binding, at, problem: `dataset "${name}" has no column "${binding.field}"` };
+    }
+    const problem = bindingProblem(filter, column);
+    return problem ? { binding, at, problem } : { binding, at, source: ds.type };
+  });
   // Without written options the choices come from the data, which only an inline dataset carries.
   const needsRows =
     (filter.type === "select" || filter.type === "multi_select") && !filter.options?.length;
@@ -1785,16 +1872,16 @@ function usableBindings(
         c.problem = "a filter without options needs a binding to an inline dataset";
   }
   const out: Filter["bindings"] = [];
-  checked.forEach(({ binding, problem }, i) => {
+  for (const { binding, at, problem } of checked) {
     if (problem === undefined) out.push(binding);
     else
       report(
         ctx,
         "filter_binding_invalid",
-        [...path, "bindings", i],
+        [...path, "bindings", at],
         `Filter "${filter.id}": ${problem}; the binding is ignored`,
       );
-  });
+  }
   return { bindings: out, overLimit };
 }
 
@@ -2077,7 +2164,7 @@ function walk(
         `Custom block "${name}" is not registered`,
       );
     }
-    const p = def && validateUnit(def.props, data.props, ctx.strict, "none");
+    const p = def && validateUnit(guarded(def.props), data.props, ctx.strict, "none");
     if (p && !p.ok) {
       const limit = limitBehind(found, p.issues, ["props"]);
       if (limit)
@@ -2159,37 +2246,216 @@ function limitClaims(
   );
 }
 
+/** What a pass of `limitTree` finds wrong with a block: the block falls back. */
+interface OverLimit {
+  code: DiagnosticCode;
+  message: string;
+}
+
 /**
- * `maxCharts`, depth-first. A repeat of charts counts its replicas and falls back whole when they
- * do not all fit.
+ * One pass of a limit over the blocks still drawn, depth-first. A block `check` returns something
+ * for is reported and falls back with what is in it; it is not counted by the passes after.
  */
-function limitCharts(ctx: Ctx, root: BlockNode, datasets: Record<string, DatasetEntry>): BlockNode {
-  const most = ctx.limits.maxCharts;
-  let drawn = 0;
-  const chartsOf = (block: Block): number => {
-    if (block.type === "chart") return 1;
-    if (block.type !== "repeat" || block.props.template.type !== "chart") return 0;
-    const entry = Object.hasOwn(datasets, block.dataset as string)
-      ? datasets[block.dataset as string]
-      : undefined;
-    const expanded = entry?.status === "ok" ? expandRepeat(block, entry.dataset) : "pending";
-    return expanded === "pending"
-      ? (block.props.max ?? DEFAULT_REPEAT_MAX)
-      : expanded.replicas.length;
-  };
+function limitTree(
+  ctx: Ctx,
+  root: BlockNode,
+  check: (block: Block, path: DiagnosticPath) => OverLimit | undefined,
+): BlockNode {
   const visit = (node: BlockNode, path: DiagnosticPath): BlockNode => {
     if (node.status !== "ok") return node;
-    const charts = chartsOf(node.block);
-    if (charts > 0 && drawn + charts > most) {
-      const message = `Block "${node.block.id}" is over the limit of ${most} charts`;
-      report(ctx, "charts_limit_exceeded", path, message, { blockId: node.block.id });
-      return fallbackOf(node, "charts_limit_exceeded", message);
+    const over = check(node.block, path);
+    if (over !== undefined) {
+      report(ctx, over.code, path, over.message, { blockId: node.block.id });
+      return fallbackOf(node, over.code, over.message);
     }
-    drawn += charts;
     node.children = node.children.map((child, i) => visit(child, [...path, "children", i]));
     return node;
   };
   return visit(root, ["root"]);
+}
+
+/**
+ * The limits that add up over the document (m10-rc3.md 2.2). Each counts what the ones before it
+ * left: a lowered `max` of a repeat, and no block that fell back.
+ */
+function limitTotals(ctx: Ctx, root: BlockNode, datasets: Record<string, DatasetEntry>): BlockNode {
+  const datasetOf = (block: Block): Dataset | undefined => {
+    const name = block.dataset;
+    const entry = name !== undefined && Object.hasOwn(datasets, name) ? datasets[name] : undefined;
+    return entry?.status === "ok" ? entry.dataset : undefined;
+  };
+  /** The replicas a repeat draws; all it may draw while its values are not known. */
+  const replicasOf = (block: RepeatBlock): number => {
+    const dataset = datasetOf(block);
+    const expanded = dataset ? expandRepeat(block, dataset) : "pending";
+    return expanded === "pending"
+      ? (block.props.max ?? DEFAULT_REPEAT_MAX)
+      : expanded.replicas.length;
+  };
+  const passes = [limitSeries, limitAllReplicas, limitCharts, limitTableCells];
+  return passes.reduce((tree, pass) => pass(ctx, tree, replicasOf, datasetOf), root);
+}
+
+type ReplicasOf = (block: RepeatBlock) => number;
+type DatasetOf = (block: Block) => Dataset | undefined;
+
+/**
+ * `maxTotalReplicas`: a repeat draws what the ones before it left, and falls back when that is
+ * nothing. Lowering one whose values are not known yet says nothing (like `limitReplicas`): it may
+ * have no more than that, and the notice of the values left out tells the reader when it has.
+ */
+function limitAllReplicas(
+  ctx: Ctx,
+  root: BlockNode,
+  replicasOf: ReplicasOf,
+  datasetOf: DatasetOf,
+): BlockNode {
+  const most = ctx.limits.maxTotalReplicas;
+  let left = most;
+  return limitTree(ctx, root, (block, path) => {
+    if (block.type !== "repeat") return undefined;
+    const replicas = replicasOf(block);
+    if (replicas <= left) {
+      left -= replicas;
+      return undefined;
+    }
+    const total = `the limit of ${most} replicas in the document`;
+    if (left === 0)
+      return {
+        code: "replicas_limit_exceeded",
+        message: `Repeat "${block.id}" is over ${total}`,
+      };
+    block.props.max = left;
+    left = 0;
+    if (block.props.values === undefined && datasetOf(block)?.type !== "inline") return undefined;
+    report(
+      ctx,
+      "replicas_limit_exceeded",
+      [...path, "props", "max"],
+      `Repeat "${block.id}" draws only ${block.props.max} replicas because of ${total}`,
+      { blockId: block.id },
+    );
+    return undefined;
+  });
+}
+
+/** The block itself, or what a repeat draws in each replica. */
+const drawnBlock = (block: Block): Block | RepeatTemplate =>
+  block.type === "repeat" ? block.props.template : block;
+
+/** `maxSeriesPerChart`. A repeat of such a chart falls back whole: every replica has the series. */
+function limitSeries(ctx: Ctx, root: BlockNode): BlockNode {
+  const most = ctx.limits.maxSeriesPerChart;
+  return limitTree(ctx, root, (block) => {
+    const drawn = drawnBlock(block);
+    if (drawn.type !== "chart" || drawn.props.series.length <= most) return undefined;
+    return {
+      code: "chart_series_limit_exceeded",
+      message: `Block "${block.id}" has ${drawn.props.series.length} series; at most ${most} are drawn`,
+    };
+  });
+}
+
+/** `maxCharts`. A repeat of charts counts its replicas and falls back whole when they do not all fit. */
+function limitCharts(ctx: Ctx, root: BlockNode, replicasOf: ReplicasOf): BlockNode {
+  const most = ctx.limits.maxCharts;
+  let drawn = 0;
+  return limitTree(ctx, root, (block) => {
+    if (drawnBlock(block).type !== "chart") return undefined;
+    const charts = block.type === "repeat" ? replicasOf(block) : 1;
+    if (charts > 0 && drawn + charts > most)
+      return {
+        code: "charts_limit_exceeded",
+        message: `Block "${block.id}" is over the limit of ${most} charts`,
+      };
+    drawn += charts;
+    return undefined;
+  });
+}
+
+/**
+ * The cells of one row at most: the columns drawn (no `columns`, or none that exists, draws those a
+ * non-empty `transform.pick` leaves, else all), the sparklines, and what an expanded row adds on paper.
+ */
+function cellsPerRow(table: Pick<TableBlock, "props" | "transform">, dataset: Dataset): number {
+  const { columns, sparklines, rowDetail } = table.props ?? {};
+  return (
+    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
+    (sparklines?.length ?? 0) +
+    (rowDetail?.print === "expanded" ? rowDetail.columns.length : 0)
+  );
+}
+
+/**
+ * `maxTableCells` (m10-rc3.md 2.1). Every table first takes what it draws on screen, or falls back;
+ * the rows it prints past those come from what is left then, and `print.maxRows` is lowered to them.
+ * What a filter or a scroll changes is not counted, so the result is the same at every moment.
+ */
+function limitTableCells(
+  ctx: Ctx,
+  root: BlockNode,
+  replicasOf: ReplicasOf,
+  datasetOf: DatasetOf,
+): BlockNode {
+  const most = ctx.limits.maxTableCells;
+  let left = most;
+  /** Tables that print more rows than they draw on screen, in document order. */
+  const printing: (() => void)[] = [];
+  const tree = limitTree(ctx, root, (block, path) => {
+    const table = drawnBlock(block);
+    const dataset = datasetOf(block);
+    if (table.type !== "table" || dataset === undefined) return undefined;
+    const tables = block.type === "repeat" ? replicasOf(block) : 1;
+    const columns = cellsPerRow(table, dataset);
+    if (tables === 0 || columns === 0) return undefined;
+    const known = dataset.type === "inline";
+    // Of the table itself: a repeat has no transform, its template has.
+    const rows = Math.min(
+      known ? dataset.rows.length : Infinity,
+      table.transform?.limit ?? Infinity,
+    );
+    // The replicas of a repeat share the rows of an inline dataset, unless a value is written twice.
+    const values = block.type === "repeat" ? block.props.values : undefined;
+    const shared =
+      known && new Set(values).size === (values?.length ?? 0) ? dataset.rows.length : Infinity;
+    const allTables = (perTable: number) => columns * Math.min(shared, tables * perTable);
+    const onScreen = columns * tables + allTables(Math.min(rows, MAX_PLAIN_TABLE_ROWS));
+    if (onScreen > left)
+      return {
+        code: "table_cells_limit_exceeded",
+        message: `Block "${block.id}" is over the limit of ${most} table cells in the document`,
+      };
+    left -= onScreen;
+    const maxRows = table.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS;
+    const printed = Math.min(rows, maxRows);
+    if (printed <= MAX_PLAIN_TABLE_ROWS) return undefined;
+    printing.push(() => {
+      // Past the rows on screen. The difference, so that rows the replicas share count once.
+      const onPaper = allTables(printed) - allTables(MAX_PLAIN_TABLE_ROWS);
+      if (onPaper <= left) {
+        left -= onPaper;
+        return;
+      }
+      // More is printed than is on screen, so the replicas have not used up the shared rows yet.
+      const more = Math.floor(left / (columns * tables));
+      left -= more * columns * tables;
+      const lowered = MAX_PLAIN_TABLE_ROWS + more;
+      table.print = { ...table.print, maxRows: lowered };
+      // It may have no more rows than that; the notice of the rows left out tells when it has.
+      if (!known) return;
+      const at = block.type === "repeat" ? [...path, "props", "template"] : path;
+      report(
+        ctx,
+        "table_cells_limit_exceeded",
+        [...at, "print", "maxRows"],
+        `Table "${table.id}" prints at most ${lowered} rows because of the limit of ${most} table cells in the document`,
+        { blockId: block.id },
+      );
+    });
+    return undefined;
+  });
+  for (const print of printing) print();
+  return tree;
 }
 
 /**
@@ -3208,7 +3474,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     if (value === undefined) delete envelope[key];
     else envelope[key] = value;
   }
-  const env = envelopeSchema.safeParse(envelope);
+  const env = safely(envelopeSchema, envelope);
   if (!env.success) {
     for (const i of env.error.issues) {
       if (i.code === "unrecognized_keys") continue;
@@ -3261,7 +3527,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     }),
   );
   const filters = written.filter((f) => !taken.has(f.id));
-  const root = limitCharts(ctx, checkTree(ctx, tree, datasets, filters, meta), datasets);
+  const root = limitTotals(ctx, checkTree(ctx, tree, datasets, filters, meta), datasets);
   if (ctx.truncated.blocks > 0) {
     const count = ctx.truncated.blocks;
     const dropped = count >= MAX_COUNTED ? "100,000+" : String(count);

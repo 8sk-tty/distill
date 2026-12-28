@@ -1,8 +1,9 @@
 /**
  * The limits of the markdown text the library parses (m9.md 3.5). Over them, the text is shown in
- * full but undecorated. They bound the work, not the time: a hostile source within them is still
- * parsed, and some shapes (`*a_ ` repeated to the length limit) take seconds.
+ * full but undecorated. They bound the work of the shapes known to be slow (markers in one line,
+ * emphasis delimiters, addresses written without link syntax), not the time of every source.
  */
+import { pairsTooSlowly, readsAddressesTooSlowly } from "./cost.ts";
 
 /** The longest source that is parsed, in code points. */
 export const MARKDOWN_MAX_CODE_POINTS = 20_000;
@@ -68,9 +69,10 @@ export function remarkTreeLimits() {
 const LINE_END = /\r\n?|\n/;
 /**
  * A block quote marker, a list marker or the label of a footnote definition (the containers of GFM),
- * matched where the one before it ended (`y`): linear in the line.
+ * matched where the one before it ended (`y`): linear in the line. As in the parser, a label cannot
+ * hold a space or a tab, but may hold other Unicode whitespace.
  */
-const MARKER = /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])|\[\^(?:\\.|[^\\\]\s]){1,999}\]:)/y;
+const MARKER = /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])|\[\^(?:\\[^ \t]|[^\\\] \t]){1,999}\]:)/y;
 /** Only `-`, or only `*`, with spaces and tabs: a thematic break, which the parser reads at once. */
 const THEMATIC_BREAK = /^[ \t]*(?:-[- \t]*|\*[* \t]*)$/;
 
@@ -81,16 +83,19 @@ function opensTooManyContainers(line: string): boolean {
 }
 
 /**
- * Whether a source is not to be parsed, asked before any parse: it is over the length limit, or one
- * of its lines opens with more than `MAX_LINE_MARKERS` markers (the parser is quadratic in the
- * markers of one line, and the depth limit sees the tree only after that). The lines are read as
- * they stand, so such a line inside a code block counts too: an accepted false positive.
+ * Whether a source is not to be parsed, asked before any parse: it is over the length limit, one of
+ * its lines opens with more than `MAX_LINE_MARKERS` markers (the parser is quadratic in the markers
+ * of one line, and the depth limit sees the tree only after that), or its emphasis delimiters or
+ * addresses would take too long to read (`cost.ts`). The source is read as it stands, so what is
+ * inside a code block counts too: an accepted false positive.
  */
 export function tooHeavyToParse(text: string): boolean {
   if (withinLength(text).length < text.length) return true;
   // The parser drops a byte order mark, so the first line starts after it.
-  return text
-    .slice(text.startsWith("\uFEFF") ? 1 : 0)
-    .split(LINE_END)
-    .some(opensTooManyContainers);
+  const source = text.slice(text.startsWith("\uFEFF") ? 1 : 0);
+  return (
+    source.split(LINE_END).some(opensTooManyContainers) ||
+    pairsTooSlowly(source) ||
+    readsAddressesTooSlowly(source)
+  );
 }

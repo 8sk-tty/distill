@@ -13,6 +13,7 @@ import { getMessages, interpolate } from "../src/i18n/index.ts";
 import { datasetsOf } from "../src/renderer/dataset-notices.ts";
 import { followTarget } from "../src/slides/follow-slide.ts";
 import { cellHeight } from "../src/slides/plan/rows.ts";
+import { md, section } from "./slides-plan-helpers.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
   DatasetState,
@@ -413,7 +414,12 @@ describe("what the parser cut", () => {
     }
   });
 
-  test("a chart over maxCharts says so", async () => {
+  test.each([
+    ["charts_limit_exceeded", "chartLimit"],
+    ["chart_series_limit_exceeded", "chartTooManySeries"],
+    ["table_cells_limit_exceeded", "tableLimit"],
+    ["replicas_limit_exceeded", "repeatLimit"],
+  ] as const)("a block that fell back for %s says so", async (reason, message) => {
     const restore = parsedAs((d) => ({
       root: {
         ...(d.root as schema.OkBlockNode),
@@ -421,7 +427,7 @@ describe("what the parser cut", () => {
           {
             status: "invalid",
             path: "root.children.0",
-            reason: "charts_limit_exceeded",
+            reason,
             message: "",
             id: "chart",
             type: "chart",
@@ -431,7 +437,7 @@ describe("what the parser cut", () => {
     }));
     const v = await mount({ document: doc([chart(["sales"])], inlineDataset) });
     restore();
-    expect(v.text()).toContain(MESSAGES.chartLimit);
+    expect(v.text()).toContain(MESSAGES[message]);
     expect(v.text()).not.toContain(MESSAGES.invalidBlock);
   });
 });
@@ -809,5 +815,118 @@ describe("a repeat the limits left without replicas", () => {
     const height = (lines: string[]) =>
       cellHeight(node, 600, { datasets, selection: {}, notices: () => lines } as never);
     expect(height([MESSAGES.valuesTruncated])).toBeGreaterThan(height([]));
+  });
+});
+
+describe("a chart over maxPointsPerChart does no work on its rows", () => {
+  const over = (props: object, rows: object[] = ROWS, extra: Partial<DistillRendererProps> = {}) =>
+    mount({
+      document: doc([{ id: "chart", type: "chart", title: "Sales chart", dataset: "api", props }], {
+        type: "inline",
+        columns: COLUMNS,
+        rows,
+      }),
+      limits: { maxPointsPerChart: 4 },
+      ...extra,
+    });
+  const bar = { chartType: "bar", x: "region", series: [{ field: "sales" }] };
+
+  const expectNoticeOnly = (v: Awaited<ReturnType<typeof over>>) => {
+    expect(v.text()).toContain(MESSAGES.chartTooManyPoints);
+    expect(v.codes()).toEqual(["chart_points_limit_exceeded"]);
+    expect(v.ready).toEqual([0]);
+  };
+
+  test("an annotation that matches nothing is not looked for", async () => {
+    expectNoticeOnly(await over({ ...bar, annotations: [{ x: "Nowhere", text: "note" }] }));
+  });
+
+  test("funnel rows that are no stage are not reported", async () => {
+    const rows = ROWS.map((row, i) => ({ ...row, sales: i === 0 ? -1 : row.sales }));
+    expectNoticeOnly(await over({ ...bar, chartType: "funnel" }, rows));
+  });
+
+  test("a pie with no slice still says it has too many points", async () => {
+    const rows = ROWS.map((row) => ({ ...row, sales: 0 }));
+    expectNoticeOnly(await over({ ...bar, chartType: "pie" }, rows));
+  });
+
+  test("the host's chart adapter is not called", async () => {
+    let calls = 0;
+    const adapter: ChartAdapter = {
+      name: "counting",
+      supports: () => true,
+      component: () => {
+        calls++;
+        return null;
+      },
+    };
+    for (const chartType of ["bar", "heatmap"]) {
+      const props = { ...bar, chartType, ...(chartType === "heatmap" ? { y: "region" } : {}) };
+      expectNoticeOnly(await over(props, ROWS, { chartAdapters: [adapter] }));
+    }
+    expect(calls).toBe(0);
+  });
+});
+
+describe("maxSlides", () => {
+  const sections = doc(
+    [1, 2, 3].map((i) => section(`s${i}`, [md(`m${i}`)])),
+    inlineDataset,
+  );
+  const cut = (count: number) => interpolate(MESSAGES.slidesTruncated, { count: String(count) });
+
+  test("on screen: exactly at the limit says nothing; one over says so and stops there", async () => {
+    const v = await mount({ document: sections, mode: "slides", limits: { maxSlides: 3 } });
+    expect(slideCount(v)).toBe(3);
+    expect(v.text()).not.toContain(cut(3));
+    expect(v.codes()).toEqual([]);
+
+    // A new limit alone replans; a slide the host asks for past the end is the last one.
+    await v.render({
+      document: sections,
+      mode: "slides",
+      limits: { maxSlides: 2 },
+      state: { slide: 2, switch: {}, sort: {} },
+    });
+    expect(slideCount(v)).toBe(2);
+    expect(onScreen(v).blocks).toEqual(["m2"]);
+    expect(v.text()).toContain(cut(2));
+    expect(v.codes()).toEqual(["slides_limit_exceeded"]);
+  });
+
+  test("in print: the notice is on the extra last page", async () => {
+    const v = await mount({
+      document: sections,
+      mode: "slides",
+      target: "print",
+      limits: { maxSlides: 2 },
+    });
+    expect(v.count("data-distill-slide")).toBe(2);
+    expect(v.count("data-distill-slide-notices")).toBe(1);
+    expect(v.text()).toContain(cut(2));
+  });
+});
+
+// Already what the table blocks do with `print.maxRows`; kept so a lowered one stays visible.
+describe("print.maxRows lowered by maxTableCells", () => {
+  const rows = Array.from({ length: 300 }, (_, i) => ({ region: `r${i}`, sales: i, cost: i }));
+  const long = doc([{ id: "t", type: "table", dataset: "api", props: {} }], {
+    ...inlineDataset,
+    rows,
+  });
+  // Three columns: the header and the 200 rows on screen take 603 cells; 10 more rows print.
+  const limits = { maxTableCells: 633 };
+  const omitted = interpolate(MESSAGES.omittedRows, { count: "90" });
+
+  test.each([
+    { target: "print" },
+    { mode: "slides", state: { slide: 99, switch: {}, sort: {} } }, // the last slide
+    { mode: "slides", target: "print" },
+  ] as const)("says how many rows are left out: %j", async (view) => {
+    const v = await mount({ document: long, limits, ...view });
+    expect(v.text()).toContain(omitted);
+    expect(v.text()).toContain("r209");
+    expect(v.text()).not.toContain("r210");
   });
 });

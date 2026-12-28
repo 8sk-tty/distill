@@ -24,7 +24,12 @@ interface BoundColumn {
 }
 
 function boundColumns(filter: Filter, datasets: Datasets): BoundColumn[] {
+  // A column bound again has nothing to add.
+  const read = new Set<string>();
   return filter.bindings.flatMap((binding) => {
+    const id = JSON.stringify([binding.dataset, binding.field]);
+    if (read.has(id)) return [];
+    read.add(id);
     const dataset = boundDataset(datasets, binding);
     if (!dataset) return [];
     const column = dataset.columns.find((c) => c.key === binding.field);

@@ -598,3 +598,104 @@ describe("size limits, with the defaults", () => {
     expect(run.first.diagnostics.map((d) => d.code)).toContain(code as Diagnostic["code"]);
   });
 });
+
+describe("long keys", () => {
+  const key = "k".repeat(100_000);
+  const input = doc({
+    datasets: {
+      [key]: {
+        type: "inline",
+        columns: [{ key: "a", type: "number", format: { style: "currency" } }],
+        rows: [],
+      },
+    },
+  });
+
+  test("a path shows only the start of each long key", () => {
+    const text = distill(["validate", "-"], input);
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).toContain(`datasets.${"k".repeat(200)}….columns[0].format`);
+    expect(text.stdout.length).toBeLessThan(2_000);
+    const { first } = validateJson(["-"], input);
+    expect(first.diagnostics[0]?.path[1]).toBe(`${"k".repeat(200)}…`);
+  });
+
+  test("a character that takes two code units is not cut in half", () => {
+    const long = `${"k".repeat(199)}😀${"k".repeat(100)}`;
+    const { first } = validateJson(
+      ["-"],
+      doc({
+        datasets: {
+          [long]: {
+            type: "inline",
+            columns: [{ key: "a", type: "number", format: { style: "currency" } }],
+            rows: [],
+          },
+        },
+      }),
+    );
+    expect(first.diagnostics[0]?.path[1]).toBe(`${"k".repeat(199)}…`);
+  });
+});
+
+describe("limits that add up over the document", () => {
+  const rows = Array.from({ length: 1_000 }, (_, i) => ({ region: "r", sales: i }));
+  const columns = [
+    { key: "region", type: "string" },
+    { key: "sales", type: "number" },
+  ];
+  const chart = {
+    id: "c",
+    type: "chart",
+    dataset: "d",
+    props: {
+      chartType: "bar",
+      x: "region",
+      series: Array.from({ length: 501 }, () => ({ field: "sales" })),
+    },
+  };
+  const repeats = Array.from({ length: 21 }, (_, i) => ({
+    id: `r${i}`,
+    type: "repeat",
+    dataset: "d",
+    props: {
+      by: "region",
+      max: 100,
+      values: Array.from({ length: 100 }, (_, n) => `v${n}`),
+      template: { id: "m", type: "table", props: { columns: ["sales"] } },
+    },
+  }));
+  // Each prints 2 columns × 1,001 lines.
+  const tables = Array.from({ length: 300 }, (_, i) => ({
+    id: `t${i}`,
+    type: "table",
+    dataset: "d",
+    props: {},
+    print: { maxRows: 1_000 },
+  }));
+  const text = JSON.stringify({
+    version: "1",
+    meta: { title: "t" },
+    datasets: { d: { type: "inline", columns, rows } },
+    root: { id: "root", type: "grid", children: [chart, ...repeats, ...tables] },
+  });
+  const expected: Diagnostic["code"][] = [
+    "chart_series_limit_exceeded",
+    "replicas_limit_exceeded",
+    "table_cells_limit_exceeded",
+  ];
+
+  test("are errors, and exit code 1, unless --tolerant", () => {
+    const parsed = safeParseDocument(JSON.parse(text), { strict: true });
+    const strict = validateJson(["-"], text);
+    expect(strict.exitCode).toBe(1);
+    expect(strict.first.diagnostics).toEqual(parsed.diagnostics);
+    expect([...new Set(strict.first.diagnostics.map((d) => d.code))].sort()).toEqual(expected);
+    expect(new Set(strict.first.diagnostics.map((d) => d.severity))).toEqual(new Set(["error"]));
+    const tolerant = validateJson(["--tolerant", "-"], text);
+    expect(tolerant.exitCode).toBe(0);
+    expect(new Set(tolerant.first.diagnostics.map((d) => d.severity))).toEqual(
+      new Set(["warning"]),
+    );
+  });
+});

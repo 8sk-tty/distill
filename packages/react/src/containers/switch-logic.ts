@@ -84,6 +84,7 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
   "table",
   "insight",
   "markdown",
+  "callout",
 ]);
 
 /**

@@ -1,5 +1,6 @@
 // The slide plan (m4.md §3.1–3.3): a pure function of the document, the switch selection, the table
 // facts and the measured heights. The blocks `when` hides are removed first (`shown.ts`, m5.md 3.2).
+import { lowest } from "./extrema.ts";
 import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
 import { documentBlockIds } from "../../renderer/replica.tsx";
@@ -151,10 +152,11 @@ function ignoredTemplates(
   node: BlockNode,
   applied: ReadonlySet<BlockNode>,
   selection: Selection,
+  reached: (node: BlockNode) => boolean,
   out: SlideDiagnostic[],
 ): void {
   if (!isDrawn(node)) return;
-  if (templateOf(node) !== undefined && !applied.has(node))
+  if (templateOf(node) !== undefined && !applied.has(node) && reached(node))
     out.push(
       diagnostic(
         "slide_template_ignored",
@@ -165,8 +167,27 @@ function ignoredTemplates(
   if (node.status !== "ok") return;
   if (node.block.type === "switch") {
     const selected = resolveNode(node, selection);
-    if (selected) ignoredTemplates(selected, applied, selection, out);
-  } else for (const child of node.children) ignoredTemplates(child, applied, selection, out);
+    if (selected) ignoredTemplates(selected, applied, selection, reached, out);
+  } else
+    for (const child of node.children) ignoredTemplates(child, applied, selection, reached, out);
+}
+
+/** Whether something on `slides` is `node` or inside it. */
+function shownOn(slides: readonly PlannedSlide[]): (node: BlockNode) => boolean {
+  const paths = new Set<string>();
+  const add = ({ path }: BlockNode) => {
+    // Its containers are shown with it.
+    for (let end = path.length; end > 0; end = path.lastIndexOf(".", end - 1))
+      paths.add(path.slice(0, end));
+  };
+  for (const { section, items } of slides) {
+    if (section) add(section);
+    for (const { node, headings } of items) {
+      add(node);
+      headings.forEach(add);
+    }
+  }
+  return ({ path }) => paths.has(path);
 }
 
 export function planSlides(input: PlanInput): SlidePlan {
@@ -183,19 +204,23 @@ export function planSlides(input: PlanInput): SlidePlan {
   };
   const root = shownTree(document.root, input.values);
   if (root === undefined) return { slides: [], diagnostics: [] };
+  const max = input.maxSlides ?? Number.POSITIVE_INFINITY;
   const slides: PlannedSlide[] = [];
   const applied = new Set<BlockNode>();
 
   for (const [group, found] of groupsOf(root, selection).entries()) {
     const { section, entries, tail, switches = [] } = found;
+    // One slide more than there is room for, which tells a deck at the limit from one over it.
+    if (slides.length > max) break;
+    const budget = max - slides.length + 1;
     const head = controlsHeight(switches);
     const template = section && (templateOf(section) as SlideTemplate | undefined);
     let pager: Pager | false = false;
     if (section && template)
-      pager = applyTemplate(template, section, entries, ctx, document.meta, tail, head);
+      pager = applyTemplate(template, section, entries, ctx, document.meta, tail, head, budget);
     const templated = pager !== false;
     if (templated) applied.add(section!);
-    pager ||= paginate(entries, ctx, tail, head);
+    pager ||= paginate(entries, ctx, tail, head, budget);
     pager.expandCharts();
 
     const drafts = pager.drafts.filter((d, i) => d.items.length > 0 || (i === 0 && !d.titleArea));
@@ -214,15 +239,35 @@ export function planSlides(input: PlanInput): SlidePlan {
     );
   }
 
+  const truncated = slides.length > max;
+  if (truncated) {
+    slides.length = max;
+    // The parts of the last group are numbered out of those that are left.
+    const { group } = slides[max - 1]!;
+    const left = slides.filter((slide) => slide.group === group);
+    for (const slide of left) slide.total = left.length;
+  }
+
   const diagnostics: SlideDiagnostic[] = [];
-  ignoredTemplates(root, applied, selection, diagnostics);
+  const reached = truncated ? shownOn(slides) : () => true;
+  ignoredTemplates(root, applied, selection, reached, diagnostics);
   const clipped = new Map<BlockNode, SlideDiagnostic>();
   for (const slide of slides)
     for (const item of slide.items)
       if (item.overflow) clipped.set(item.node, overflowDiagnostic(item.node));
+  const over = truncated
+    ? [
+        diagnostic(
+          "slides_limit_exceeded",
+          document.root,
+          `The deck has more slides than limits.maxSlides (${max}): only the first ${max} are shown.`,
+        ),
+      ]
+    : [];
   return {
     slides,
-    diagnostics: [...diagnostics, ...clipped.values()],
+    ...(truncated ? { truncated } : {}),
+    diagnostics: [...diagnostics, ...clipped.values(), ...over],
     ...(replicaHeights.size > 0 ? { replicaHeights } : {}),
     ...(replicaRows.size > 0 ? { replicaRows } : {}),
   };
@@ -257,7 +302,10 @@ export function overflowAfterRender(
         (o) => o.y > item.y && o.x < item.x + item.width && item.x < o.x + o.width,
       );
       const area = areaHeight(titleArea, controlsHeight(switches));
-      const limit = Math.min(area, ...under.map((o) => o.y - o.headingHeight));
+      const limit = lowest(
+        under.map((o) => o.y - o.headingHeight),
+        area,
+      );
       if (bottom > limit)
         clipped.set(
           item.node,

@@ -70,6 +70,16 @@ const titleOf = (node: BlockNode): string | undefined =>
   node.status === "ok" ? node.block.title : node.title;
 
 /**
+ * What one call has found out about containers already, so that many refs into one large container do
+ * not walk it again each time. The rest of `drawn`'s input is the same for all of them.
+ */
+interface Seen {
+  nothing: Map<BlockNode, boolean>;
+  /** The children each switch draws. */
+  shown: Map<BlockNode, ReadonlySet<BlockNode>>;
+}
+
+/**
  * Whether every node on the way down to the target is drawn in this output (`target`: the screen tree or
  * the print tree, which differ in `printAs` and in the tier). Closed collapsible sections do not count.
  */
@@ -80,26 +90,36 @@ function drawn(
   target: "screen" | "print",
   switchState: DistillState["switch"] | undefined,
   filters: DistillState["filters"],
+  seen: Seen,
 ): boolean {
   const isStatic = isStaticOutput(mode, target);
   for (const [i, node] of chain.entries()) {
     if (node.status !== "ok") continue;
-    if (rendersNothing(node, mode, isStatic, tier, filters)) return false;
+    let nothing = seen.nothing.get(node);
+    if (nothing === undefined) {
+      seen.nothing.set(node, (nothing = rendersNothing(node, mode, isStatic, tier, filters)));
+    }
+    if (nothing) return false;
     if (node.block.type !== "switch") continue;
     const next = chain[i + 1];
     if (!next) continue;
-    const id = node.block.id;
-    const output = resolveSwitch({
-      childNodes: visibleNodes(node.children, mode, tier, filters),
-      allChildren: node.children,
-      mode,
-      tier,
-      isStatic,
-      values: filters,
-      props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
-      stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
-    });
-    if (!output?.plan.cells.some((cell) => cell.candidate.node === next)) return false;
+    let drawnChildren = seen.shown.get(node);
+    if (!drawnChildren) {
+      const id = node.block.id;
+      const output = resolveSwitch({
+        childNodes: visibleNodes(node.children, mode, tier, filters),
+        allChildren: node.children,
+        mode,
+        tier,
+        isStatic,
+        values: filters,
+        props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
+        stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
+      });
+      drawnChildren = new Set(output?.plan.cells.map((cell) => cell.candidate.node));
+      seen.shown.set(node, drawnChildren);
+    }
+    if (!drawnChildren.has(next)) return false;
   }
   return true;
 }
@@ -137,6 +157,7 @@ export function resolveRefs({
   const tree = wholeTree(root);
   const known = chainsOf(tree);
   const numbers = target === "print" ? sectionNumbers(tree, mode, page.tier, filters) : undefined;
+  const seen: Seen = { nothing: new Map(), shown: new Map() };
   return refs.map((ref): RefView => {
     const chain = known.get(ref.blockId);
     const leaf = chain?.[chain.length - 1];
@@ -148,7 +169,7 @@ export function resolveRefs({
     };
     if (!chain || !leaf) return view;
     if (numbers) {
-      if (!drawn(chain, mode, page.tier, page.target, switchState, filters)) return view;
+      if (!drawn(chain, mode, page.tier, page.target, switchState, filters, seen)) return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {
@@ -158,7 +179,7 @@ export function resolveRefs({
       }
       return view;
     }
-    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState, filters))
+    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState, filters, seen))
       view.path = leaf.path;
     return view;
   });

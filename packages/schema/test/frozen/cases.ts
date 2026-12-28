@@ -96,6 +96,21 @@ export const CASES: Record<string, Case> = {
     ]),
     options: { limits: { maxRepeatInstances: 2 } },
   },
+  "too many replicas in the document": {
+    document: doc([
+      { id: "r", type: "repeat", dataset: "d", props: { by: "name", template: chart("c") } },
+      { id: "s", type: "repeat", dataset: "d", props: { by: "name", template: chart("c") } },
+    ]),
+    options: { limits: { maxTotalReplicas: 2 } },
+  },
+  "too many series": {
+    document: doc([chart("c", { series: [{ field: "a" }, { field: "a" }] })]),
+    options: { limits: { maxSeriesPerChart: 1 } },
+  },
+  "too many table cells": {
+    document: doc([table()]),
+    options: { limits: { maxTableCells: 1 } },
+  },
   "text too long": { document: doc([table()]), options: { limits: { maxStringLength: 4 } } },
   "nested too deep": {
     document: doc([

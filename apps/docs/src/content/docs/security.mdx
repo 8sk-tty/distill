@@ -18,7 +18,7 @@ import limits from "../../snippets/limits.tsx?raw";
 | `url` のデータセット | `allowedUrls` に一致する URL だけを `urlHandler` に渡す |
 | 色・ページの余白の文字 | 形を検証した色だけを CSS に入れ、文字はエスケープする |
 | 要素の `id` | 文書のブロックの `id` を使わない |
-| CSV | 数式として動く文字で始まる文字列に `'` を足す |
+| CSV | 数式として動く文字で始まる文字列（前に空白があるものを含む）に `'` を足す |
 | `__proto__` などのキー | 値として扱い、プロトタイプを変えない |
 
 ライブラリは、集計、LLM の呼び出し、サーバー側の PDF 生成をしません。`fetch` も呼びません。
@@ -52,6 +52,10 @@ import limits from "../../snippets/limits.tsx?raw";
 | `maxClaimsPerInsight` | 50（最大） | 先頭から下げた上限まで照らし合わせる | `claims_limit_exceeded` |
 | `maxCharts` | 300 | 後ろのグラフを代替表示 | `charts_limit_exceeded` |
 | `maxPointsPerChart` | 10,000 | グラフの代わりに知らせを出す | `chart_points_limit_exceeded` |
+| `maxTotalReplicas` | 2,000 | 文書全体の repeat の複製の数。残りの数まで `max` を下げる | `replicas_limit_exceeded` |
+| `maxTableCells` | 125,000 | 文書全体の表のセルの数。印刷する行を減らし、それでも入らない表は代替表示 | `table_cells_limit_exceeded` |
+| `maxSeriesPerChart` | 500 | そのグラフを代替表示 | `chart_series_limit_exceeded` |
+| `maxSlides` | 1,000 | 先頭から上限まで出し、知らせを付ける | `slides_limit_exceeded` |
 
 `maxDepth`・`maxRepeatInstances`・`maxClaimsPerInsight` は、下げることしかできません。表の動きと診断は、
 ホストが下げた上限を超えたときのものです。最大値そのものを超えた文書は検証の失敗です。
