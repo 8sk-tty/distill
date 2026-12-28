@@ -45,7 +45,8 @@ export function failure(
 
 const MAX_NAME = 200;
 
-const clip = (name: string) => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}…` : name);
+const clip = (name: string) =>
+  name.length > MAX_NAME ? `${name.slice(0, MAX_NAME).replace(/[\uD800-\uDBFF]$/, "")}…` : name;
 
 /**
  * Keys and ids are as long as the document likes and repeat in every diagnostic about them: enough

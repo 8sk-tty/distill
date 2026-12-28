@@ -619,6 +619,23 @@ describe("long keys", () => {
     const { first } = validateJson(["-"], input);
     expect(first.diagnostics[0]?.path[1]).toBe(`${"k".repeat(200)}…`);
   });
+
+  test("a character that takes two code units is not cut in half", () => {
+    const long = `${"k".repeat(199)}😀${"k".repeat(100)}`;
+    const { first } = validateJson(
+      ["-"],
+      doc({
+        datasets: {
+          [long]: {
+            type: "inline",
+            columns: [{ key: "a", type: "number", format: { style: "currency" } }],
+            rows: [],
+          },
+        },
+      }),
+    );
+    expect(first.diagnostics[0]?.path[1]).toBe(`${"k".repeat(199)}…`);
+  });
 });
 
 describe("limits that add up over the document", () => {

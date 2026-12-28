@@ -117,6 +117,7 @@ const CALLS: Record<string, readonly RegExp[]> = {
 const EXPECTED: readonly string[] = [
   String.raw`cli/src/text.ts /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
   String.raw`cli/src/text.ts /[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
+  String.raw`cli/src/validate.ts /[\uD800-\uDBFF]$/`,
   String.raw`cli/src/validate.ts /^\u{feff}/u`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[ ,.:;'|!iIjl]/`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[()tfr\-/]/`,
