@@ -73,6 +73,7 @@ import {
 import type {
   CursorResolver,
   CursorResolverQuery,
+  Resolver,
   RowsResolver,
   DatasetState,
   InlineDatasetState,
@@ -504,6 +505,11 @@ export function resolveStore(
   return { datasets: options.datasets, store: createDataStore(next, config) };
 }
 
+/** `resolvers[sourceKey]`, own keys only (a source key can be any string a document says). */
+function resolverOf(options: DataStoreOptions, sourceKey: string): Resolver | undefined {
+  return Object.hasOwn(options.resolvers, sourceKey) ? options.resolvers[sourceKey] : undefined;
+}
+
 /** `cursorResolvers[sourceKey]`, own keys only (a source key can be any string a document says). */
 function cursorResolverOf(
   options: DataStoreOptions,
@@ -589,7 +595,7 @@ class Store implements DataStore {
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
-      if (!(g.cursor ? cursorResolverOf(options, g.sourceKey) : options.resolvers[g.sourceKey]))
+      if (!(g.cursor ? cursorResolverOf(options, g.sourceKey) : resolverOf(options, g.sourceKey)))
         continue;
       let cleared = false;
       // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
@@ -652,7 +658,7 @@ class Store implements DataStore {
     }
     const resolver = ds.cursor
       ? cursorResolverOf(this.options, ds.sourceKey)
-      : this.options.resolvers[ds.sourceKey];
+      : resolverOf(this.options, ds.sourceKey);
     const blockId = options.blockId ?? "";
     // The caller reports what this did not (an unknown dataset, a request that cannot be built).
     const reported = () => {
@@ -1656,7 +1662,7 @@ class Store implements DataStore {
     if (seed) seed.used = true;
     const resolver = seed
       ? () => Promise.resolve(seed.result)
-      : this.options.resolvers[g.sourceKey];
+      : resolverOf(this.options, g.sourceKey);
     if (!resolver) {
       this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
       return;

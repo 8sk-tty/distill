@@ -3,30 +3,85 @@
 import { isCellValueValid, type Column, type ColumnType, type Row } from "@8sk-tty/distill-schema";
 import type { ResolvedCondition, ResolvedFilter } from "../types.ts";
 
-/** `cell` is present and valid for `type`. */
-function matches(cell: unknown, type: ColumnType, condition: ResolvedCondition): boolean {
+/** Whether a cell that is present and valid for its column passes. */
+type Test = (cell: unknown) => boolean;
+
+/** The work that does not depend on the row is done here, once. */
+function testOf(type: ColumnType, condition: ResolvedCondition): Test {
   switch (condition.op) {
-    case "eq":
-      return cell === condition.value;
-    case "in":
-      return condition.value.includes(cell as string | number);
-    case "contains":
-      return typeof cell === "string" && cell.toLowerCase().includes(condition.value.toLowerCase());
+    case "eq": {
+      const { value } = condition;
+      return (cell) => cell === value;
+    }
+    case "in": {
+      const wanted = new Set<unknown>(condition.value);
+      return (cell) => wanted.has(cell);
+    }
+    case "contains": {
+      const needle = condition.value.toLowerCase();
+      return (cell) => typeof cell === "string" && cell.toLowerCase().includes(needle);
+    }
     case "range": {
       const { gte, lt } = condition.value;
       if (type === "date") {
-        const day = cell as string; // YYYY-MM-DD sorts as text
-        return (gte === undefined || day >= gte) && (lt === undefined || day < lt);
+        return (cell) => {
+          const day = cell as string; // YYYY-MM-DD sorts as text
+          return (gte === undefined || day >= gte) && (lt === undefined || day < lt);
+        };
       }
-      if (type !== "datetime") return false;
-      const at = Date.parse(cell as string);
-      return (
-        (gte === undefined || at >= Date.parse(gte)) && (lt === undefined || at < Date.parse(lt))
-      );
+      if (type !== "datetime") return () => false;
+      const from = gte === undefined ? undefined : Date.parse(gte);
+      const to = lt === undefined ? undefined : Date.parse(lt);
+      return (cell) => {
+        const at = Date.parse(cell as string);
+        return (from === undefined || at >= from) && (to === undefined || at < to);
+      };
     }
     default:
-      return false;
+      return () => false;
   }
+}
+
+function sameCondition(a: ResolvedCondition, b: ResolvedCondition): boolean {
+  if (a.op !== b.op) return false;
+  if (a.op === "range") {
+    const value = b.value as typeof a.value;
+    return a.value.gte === value.gte && a.value.lt === value.lt;
+  }
+  if (a.op === "in") {
+    const values = b.value as typeof a.value;
+    return a.value.length === values.length && a.value.every((v, i) => v === values[i]);
+  }
+  return a.value === b.value;
+}
+
+/** The conditions of one filter on one column. */
+interface FieldTests {
+  field: string;
+  type: ColumnType;
+  tests: Test[];
+}
+
+/**
+ * A filter's conditions by column, repeats left out: a document may bind one column many times, and
+ * the work per row then stays within the number of columns.
+ */
+function compile(filter: ResolvedFilter, types: ReadonlyMap<string, ColumnType>): FieldTests[] {
+  const byField = new Map<string, { conditions: ResolvedCondition[]; compiled: FieldTests }>();
+  for (const condition of filter.conditions) {
+    const { field } = condition;
+    const type = types.get(field);
+    if (type === undefined) continue;
+    let entry = byField.get(field);
+    if (!entry) {
+      entry = { conditions: [], compiled: { field, type, tests: [] } };
+      byField.set(field, entry);
+    }
+    if (entry.conditions.some((seen) => sameCondition(seen, condition))) continue;
+    entry.conditions.push(condition);
+    entry.compiled.tests.push(testOf(type, condition));
+  }
+  return [...byField.values()].map((entry) => entry.compiled);
 }
 
 /**
@@ -40,14 +95,14 @@ export function filterRows(
 ): Row[] {
   if (filters.length === 0) return rows;
   const types = new Map(columns.map((c) => [c.key, c.type]));
+  const compiled = filters.map((filter) => compile(filter, types));
   return rows.filter((row) =>
-    filters.every((filter) =>
-      filter.conditions.some((condition) => {
-        const type = types.get(condition.field);
-        if (type === undefined || !Object.hasOwn(row, condition.field)) return false;
-        const cell = row[condition.field];
+    compiled.every((fields) =>
+      fields.some(({ field, type, tests }) => {
+        if (!Object.hasOwn(row, field)) return false;
+        const cell = row[field];
         if (cell === null || cell === undefined || !isCellValueValid(type, cell)) return false;
-        return matches(cell, type, condition);
+        return tests.some((test) => test(cell));
       }),
     ),
   );

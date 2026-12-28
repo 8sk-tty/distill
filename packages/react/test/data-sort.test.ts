@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Column, Row } from "@8sk-tty/distill-schema";
-import { sortRows } from "../src/data/compare.ts";
+import { findMismatchColumns, sortRows } from "../src/data/compare.ts";
 
 const cols = (...c: [string, Column["type"]][]): Column[] =>
   c.map(([key, type]) => ({ key, type }));
@@ -180,6 +180,19 @@ describe("sortRows (comparator)", () => {
     expect(out.rows).toBe(rows);
   });
 
+  test("any string is a value of a string column, whatever it spells", () => {
+    const rows: Row[] = [
+      { id: "a", s: "zulu" },
+      { id: "b", s: "mismatch" },
+      { id: "c", s: "alpha" },
+    ];
+    const out = sortRows(rows, cols(["id", "string"], ["s", "string"]), [
+      { field: "s", dir: "asc" },
+    ]);
+    expect(ids(out.rows)).toEqual(["c", "b", "a"]);
+    expect(out.mismatchColumns).toEqual([]);
+  });
+
   test("50k rows sort once, quickly enough", () => {
     const rows: Row[] = Array.from({ length: 50_000 }, (_, i) => ({
       id: `r${i}`,
@@ -192,5 +205,16 @@ describe("sortRows (comparator)", () => {
     expect(performance.now() - t).toBeLessThan(2000);
     expect(out.rows[0]?.n).toBe(0);
     expect(out.rows[49_999]?.n).toBe(49_999);
+  });
+});
+
+describe("a column key that names a built-in object property", () => {
+  test("a row without the cell is a missing value, not a type mismatch", () => {
+    const columns: Column[] = [{ key: "constructor", label: "C", type: "string" }];
+    const rows = [{}, { constructor: "b" }, { constructor: "a" }] as unknown as Row[];
+    const sorted = sortRows(rows, columns, [{ field: "constructor", dir: "asc" }]);
+    expect(sorted.rows).toEqual([rows[2], rows[1], rows[0]] as Row[]);
+    expect(sorted.mismatchColumns).toEqual([]);
+    expect(findMismatchColumns(rows, columns)).toEqual([]);
   });
 });

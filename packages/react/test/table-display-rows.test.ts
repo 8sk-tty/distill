@@ -339,3 +339,52 @@ describe("keepOpenDetail", () => {
     ).toBeNull();
   });
 });
+
+describe("subtotals of many groups", () => {
+  const subtotalsOf = (rows: Row[], type: Column["type"], groups: GroupBySpec["subtotals"]) =>
+    buildInlineEntries({
+      rows,
+      columns: [{ key: "g", type }],
+      groupBy: { field: "g", subtotals: groups },
+      showSubtotals: true,
+      openDetail: null,
+    });
+  const headings = (entries: readonly DisplayEntry[]) =>
+    entries.flatMap((e) => (e.kind === "heading" ? [e.subtotal?.values.n] : []));
+
+  test("repeated subtotals of one group are taken in their order", () => {
+    const { entries, unmatched } = subtotalsOf(
+      [{ g: "a" }, { g: "b" }, { g: "a" }, { g: null }, {}],
+      "string",
+      [
+        { group: "a", values: { n: 1 } },
+        { group: null, values: { n: 2 } },
+        { group: "a", values: { n: 3 } },
+        { group: "a", values: { n: 4 } },
+      ],
+    );
+    expect(headings(entries)).toEqual([1, undefined, 3, 2]);
+    expect(unmatched).toEqual([{ index: 3, group: "a" }]);
+  });
+
+  test("a boolean group may be written as text; a value of another type matches nothing", () => {
+    const booleans = subtotalsOf([{ g: true }, { g: false }], "boolean", [
+      { group: "false", values: { n: 1 } },
+      { group: "true", values: { n: 2 } },
+      { group: 1, values: { n: 3 } },
+    ]);
+    expect(headings(booleans.entries)).toEqual([2, 1]);
+    const numbers = subtotalsOf([{ g: "x" }], "number", [{ group: "x", values: { n: 1 } }]);
+    expect(headings(numbers.entries)).toEqual([undefined]);
+    expect(numbers.unmatched).toHaveLength(1);
+  });
+
+  test("the work grows with the number of groups, not with its square", () => {
+    const rows = Array.from({ length: 30_000 }, (_, i) => ({ g: i }));
+    const groups = rows.map((row) => ({ group: row.g, values: { n: row.g } }));
+    const start = performance.now();
+    const { unmatched } = subtotalsOf(rows, "number", groups);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(unmatched).toEqual([]);
+  });
+});

@@ -46,9 +46,15 @@ export function collatorFor(locale: string | undefined): Intl.Collator {
 
 type SortKeyValue = number | string | undefined;
 
-function keyOf(type: Column["type"], value: unknown): SortKeyValue | "mismatch" {
+/** The row's own cell: a column key can name a property that every object has. */
+const cellOf = (row: Row, key: string) => (Object.hasOwn(row, key) ? row[key] : undefined);
+
+/** Marks a cell that does not match its column type; no cell can hold it. */
+const MISMATCH = Symbol("mismatch");
+
+function keyOf(type: Column["type"], value: unknown): SortKeyValue | typeof MISMATCH {
   if (value === null || value === undefined) return undefined;
-  if (!isCellValueValid(type, value)) return "mismatch";
+  if (!isCellValueValid(type, value)) return MISMATCH;
   switch (type) {
     case "string":
       return value as string;
@@ -89,8 +95,8 @@ export function sortRows(
     // oxlint-disable-next-line unicorn/no-new-array -- preallocated for the sort hot path and fully assigned by the loop below
     const out = new Array<SortKeyValue>(rows.length);
     for (let i = 0; i < rows.length; i++) {
-      const k = keyOf(spec.type, (rows[i] as Row)[spec.key]);
-      if (k === "mismatch") {
+      const k = keyOf(spec.type, cellOf(rows[i] as Row, spec.key));
+      if (k === MISMATCH) {
         mismatch.add(spec.index);
         out[i] = undefined;
       } else out[i] = k;
@@ -142,7 +148,7 @@ export function findMismatchColumns(
     if (pending.size === 0) break;
     for (const i of pending) {
       const column = columns[i] as Column;
-      const value = row[column.key];
+      const value = cellOf(row, column.key);
       if (value === undefined) continue;
       if (!isCellValueValid(column.type, value)) {
         found.push(i);

@@ -687,3 +687,51 @@ describe("states and settle status", () => {
     expect(heightsOf(failed.html)).toEqual(heightsOf(render(ref({ total: 3 })).html));
   });
 });
+
+describe("group subtotals in the card headings", () => {
+  const rows = [
+    { id: "r0", amount: 1000, note: "east" },
+    { id: "r1", amount: 2000, note: "east" },
+    { id: "r2", amount: 5, note: "west" },
+  ];
+  const grouped: Props = {
+    mobile: "cards",
+    groupBy: { field: "note", subtotals: [{ group: "east", values: { amount: 3000 } }] },
+  };
+  const data = () => inline(3, { rows });
+  const headingsOf = (html: string) =>
+    [...html.matchAll(/<li data-distill-group-heading=""[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  const heightOf = (heading: string) => Number(/height:(\d+)px/.exec(heading)?.[1]);
+
+  test("a label / value line per column with a subtotal, formatted like the cells", () => {
+    const [east, west] = headingsOf(render(data(), { props: grouped }).html);
+    expect(textOf(east ?? "")).toEqual(["east", "Amount", "3,000"]);
+    // a group without a subtotal keeps the line, empty, so that all headings are as high
+    expect(textOf(west ?? "")).toEqual(["west", "Amount"]);
+    expect([heightOf(east ?? ""), heightOf(west ?? "")]).toEqual([
+      2 * ROW_HEIGHT_PX,
+      2 * ROW_HEIGHT_PX,
+    ]);
+  });
+
+  test("a subtotal of the first column shows after the group's name", () => {
+    const props: Props = {
+      mobile: "cards",
+      groupBy: { field: "note", subtotals: [{ group: "east", values: { id: "2 items" } }] },
+    };
+    const [east] = headingsOf(render(data(), { props }).html);
+    expect(textOf(east ?? "")).toEqual(["east 2 items"]);
+    expect(heightOf(east ?? "")).toBe(ROW_HEIGHT_PX);
+  });
+
+  test("hidden while a filter changes the rows", () => {
+    const spy = spyOn(filtered, "isDatasetFiltered").mockReturnValue(true);
+    try {
+      const [east] = headingsOf(render(data(), { props: grouped, inRenderer: true }).html);
+      expect(textOf(east ?? "")).toEqual(["east"]);
+      expect(heightOf(east ?? "")).toBe(ROW_HEIGHT_PX);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
