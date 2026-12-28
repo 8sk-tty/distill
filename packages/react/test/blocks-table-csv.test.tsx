@@ -610,6 +610,9 @@ describe("csv: formula guard", () => {
     'a;"=1+1;b',
     "a; \uFF1D1+1",
     "a;\u3000\u200B@SUM(A1)",
+    "a;\t =1+1",
+    'a\r\n"; "=1+1',
+    "a\r\n\r\n-1+1",
   ])("%j starts no formula inside a column or its label", (value) => {
     expect(liveCells(toCsv(columns, [{ id: "x", v: value, n: -5 }]))).toEqual([]);
     expect(liveCells(toCsv(columns, [{ id: value, v: "x", n: -5 }]))).toEqual([]);
@@ -628,6 +631,12 @@ describe("csv: formula guard", () => {
 
   test("a negative number of a number column stays a number", () => {
     expect(toCsv(columns, [{ id: "x", v: "y", n: -5 }])).toBe(`${BOM}id,v,n\r\nx,y,-5\r\n`);
+  });
+
+  test("a run of delimiters before a sign gets one apostrophe, and keeps its line breaks", () => {
+    const written = (value: string) => toCsv([{ key: "v", type: "string" }], [{ v: value }]);
+    expect(written("Summary\r\n\r\n- item")).toBe(`${BOM}v\r\n"Summary\r\n\r\n'- item"\r\n`);
+    expect(written("a;\t =1")).toBe(`${BOM}v\r\n"a;\t' =1"\r\n`);
   });
 
   test("text without a formula after a delimiter is written as it is", () => {

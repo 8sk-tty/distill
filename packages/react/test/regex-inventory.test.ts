@@ -138,7 +138,6 @@ const EXPECTED: readonly string[] = [
   "react/src/blocks/markdown/cost.ts /\\\\[\\s\\S]|\\*+|_+|~+|[\\n\\r`<>[\\]()&!]/g",
   String.raw`react/src/blocks/markdown/cost.ts /\s/`,
   String.raw`react/src/blocks/markdown/cost.ts /www\.|https?:\/\//gi`,
-  String.raw`react/src/blocks/table/csv.ts /[;\t\r\n]/g`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[()tfr\-/]/`,
   String.raw`react/src/blocks/chart/adapters/heatmap-logic.ts /[0-9]/`,
   "react/src/blocks/chart/adapters/heatmap-logic.ts /[mwMW@%…]/",

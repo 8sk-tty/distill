@@ -14,7 +14,7 @@ export const FORMULA_START = new RegExp(`^(?:[\\t\\r\\n]|[${SKIPPED}]*[${SIGNS}]
 // The first group is a delimiter and the blanks after it (more delimiters among them), the second a
 // formula sign if one follows. Each run is matched once, so a long one takes linear time.
 export const INNER_RUN = new RegExp(`([;\\t\\r\\n][${SKIPPED}"]*)([${SIGNS}])?`, "gu");
-const DELIMITERS = /[;\t\r\n]/g;
+const DELIMITERS = [";", "\t", "\r", "\n"];
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.
 const NEEDS_QUOTES = /[",;\t\r\n]/;
@@ -36,6 +36,15 @@ export interface CsvFile {
 }
 
 /**
+ * `run` with a `'` after its last delimiter. One is enough: a cell that starts earlier in the run
+ * still meets it before the sign. It never splits a CRLF.
+ */
+function guarded(run: string): string {
+  const at = Math.max(...DELIMITERS.map((delimiter) => run.lastIndexOf(delimiter))) + 1;
+  return `${run.slice(0, at)}'${run.slice(at)}`;
+}
+
+/**
  * One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. The first field of
  * a line is no exception: a quote that such a reader left open in the line before ends at its quote.
  */
@@ -43,7 +52,7 @@ function field(value: string | number | boolean): string {
   let text = String(value);
   if (typeof value === "string") {
     text = text.replace(INNER_RUN, (all, run: string, sign: string | undefined) =>
-      sign === undefined ? all : run.replace(DELIMITERS, "$&'") + sign,
+      sign === undefined ? all : guarded(run) + sign,
     );
     if (FORMULA_START.test(value)) text = `'${text}`;
   }
