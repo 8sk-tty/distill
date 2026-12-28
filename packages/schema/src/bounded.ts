@@ -86,6 +86,9 @@ interface Done {
   node: CutNode | undefined;
 }
 
+/** A pattern that no rule names, for every place the rules say nothing about. */
+const UNRULED = "\0";
+
 /** Every pattern a rule names, and its ancestors: anywhere else the rules make no difference. */
 function ruledPatterns(rules: UnitRules): Set<string> {
   const out = new Set([""]);
@@ -155,7 +158,10 @@ export function boundValue(
       if (typeof out === "object" && out !== null) tallest = Math.max(tallest, 1 + height);
       return out;
     };
-    const under = (key: string) => (pattern === "" ? key : `${pattern}.${key}`);
+    // Below the last pattern a rule names no path matters, so none is built: it would grow with
+    // every level and key.
+    const under = (key: string) =>
+      !ruled.has(pattern) ? UNRULED : pattern === "" ? key : `${pattern}.${key}`;
 
     let out: unknown = v;
     if (Array.isArray(v)) {
