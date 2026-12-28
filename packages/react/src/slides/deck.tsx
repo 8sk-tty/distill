@@ -21,7 +21,7 @@ import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { useUrlCuts } from "../data/index.tsx";
 import { mergedCuts, noticesByBlock, parsedCuts } from "../renderer/dataset-notices.ts";
-import { hasDocumentNotices } from "../renderer/document-notices.tsx";
+import { DocumentNotice, hasDocumentNotices } from "../renderer/document-notices.tsx";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import { nodeFallback } from "../renderer/diagnostics.ts";
 import { detectMissingResolver } from "../renderer/request.ts";
@@ -239,6 +239,7 @@ export function SlidesDeck(): ReactNode {
     [...internals.cursorResolverKeys],
     [...internals.rowsResolverKeys],
     urlAccess,
+    internals.maxSlides,
     // They change the room an insight's first line keeps for its claim badge.
     ctx.showClaimWarnings,
     ctx.onBlockEdit !== undefined,
@@ -389,6 +390,7 @@ export function SlidesDeck(): ReactNode {
       tables: (id) => facts.get(id),
       rows: (id) => rows.get(id),
       formatCell: ctx.formatters.cell,
+      maxSlides: internals.maxSlides,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       notices,
       ...(MEASURE_HEIGHTS
@@ -584,6 +586,7 @@ export function SlidesDeck(): ReactNode {
     deck.querySelector<HTMLElement>("[data-distill-slide-box]")?.focus({ preventScroll: true });
   }, [plan, stale, index]);
   const numbers = sectionNumbers(document.root, mode, tier);
+  const cutAt = plan?.truncated ? count : undefined;
   const deck = useMemo<SlidesDeckValue | undefined>(
     () =>
       plan && count > 0
@@ -633,7 +636,9 @@ export function SlidesDeck(): ReactNode {
                 {deck.plan.slides.map((_, i) => (
                   <Slide key={i} index={i} />
                 ))}
-                {hasDocumentNotices(document) && <SlideNoticesPage />}
+                {(cutAt !== undefined || hasDocumentNotices(document)) && (
+                  <SlideNoticesPage cutAt={cutAt} />
+                )}
               </SlidePrintPage>
             ) : (
               <>
@@ -641,6 +646,7 @@ export function SlidesDeck(): ReactNode {
                   <Slide key={index} index={index} />
                 </Scaled>
                 <SlidesUi />
+                {cutAt !== undefined && <DocumentNotice kind="slidesTruncated" count={cutAt} />}
               </>
             )}
           </SlidesDeckContext.Provider>

@@ -40,11 +40,13 @@ export function SlidePrintPage({ children }: { children: ReactNode }): ReactNode
 /**
  * The notices about the whole document (m9.md 3.1): on screen they stand outside the stage
  * (renderer/body.tsx), in print on one page of their own after the last slide.
+ * `cutAt`: the slides shown of a deck that `maxSlides` cut.
  */
-export function SlideNoticesPage(): ReactNode {
+export function SlideNoticesPage({ cutAt }: { cutAt?: number | undefined }): ReactNode {
   return (
     <div data-distill-slide-notices style={useSlidePrintStyle()}>
       <DocumentNotice kind="filtersDropped" />
+      {cutAt !== undefined && <DocumentNotice kind="slidesTruncated" count={cutAt} />}
       <DocumentNotice kind="blocksTruncated" />
     </div>
   );

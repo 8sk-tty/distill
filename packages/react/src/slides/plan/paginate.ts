@@ -66,6 +66,8 @@ export class Pager {
     cover?: { headerHeight: number },
     /** What the controls above the section's heading take off the first slide. */
     head = 0,
+    /** Once this many slides hold something, nothing more is laid out (`limits.maxSlides`). */
+    private readonly budget = Number.POSITIVE_INFINITY,
   ) {
     this.drafts.push({
       titleArea: !cover,
@@ -78,6 +80,12 @@ export class Pager {
 
   private get current(): Draft {
     return this.drafts[this.drafts.length - 1]!;
+  }
+
+  /** The slides before the last one of the budget are complete: what follows changes none of them. */
+  private get full(): boolean {
+    const { length } = this.drafts;
+    return length > this.budget || (length === this.budget && this.current.items.length > 0);
   }
 
   /** What is left under a row placed `gap` below the last one. */
@@ -111,6 +119,7 @@ export class Pager {
   }
 
   add(row: Row, widen?: Widen): void {
+    if (this.full) return;
     if (row.breakBefore && this.current.rows > 0) this.next();
     if (splittable(row, this.ctx)) {
       const { node, width } = row.cells[0]!;
@@ -219,7 +228,7 @@ export class Pager {
         above + height + (last ? below : 0),
         gap,
       );
-      if (last) return;
+      if (last || this.full) return;
       start += take;
       this.next();
     }
@@ -318,7 +327,7 @@ export class Pager {
         above + height + (last ? below : 0),
         gap,
       );
-      if (last) return;
+      if (last || this.full) return;
       start = end;
       this.next();
     }

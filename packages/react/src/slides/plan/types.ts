@@ -64,12 +64,14 @@ export interface PlanInput {
   measure?: Measure;
   /** The notices drawn under a block whose dataset the limits cut (m9.md 3.1). */
   notices?(block: OkBlockNode["block"], ownRepeat?: boolean): readonly string[];
+  /** `limits.maxSlides`: the plan stops at this many slides. All of them without it. */
+  maxSlides?: number;
   /** Whether a `repeat` is drawn as one fallback card: it is then one block, never divided. */
   bare?(node: OkBlockNode): boolean;
 }
 
 export interface SlideDiagnostic {
-  code: "slide_block_overflow" | "slide_template_ignored";
+  code: "slide_block_overflow" | "slide_template_ignored" | "slides_limit_exceeded";
   severity: "warning";
   category: "semantic";
   path: (string | number)[];
@@ -169,6 +171,8 @@ export interface PlannedSlide {
 
 export interface SlidePlan {
   slides: PlannedSlide[];
+  /** The deck goes on past `maxSlides`; `slides` are its first ones. */
+  truncated?: boolean;
   diagnostics: SlideDiagnostic[];
   /** By replica path: the height of the row each replica of a `repeat` was planned in. */
   replicaHeights?: ReadonlyMap<string, number>;

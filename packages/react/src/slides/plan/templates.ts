@@ -71,7 +71,9 @@ export const paginate = (
   ctx: Context,
   tail: Tail = [],
   head = 0,
-): Pager => paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx, undefined, head));
+  budget?: number,
+): Pager =>
+  paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx, undefined, head, budget));
 
 function cover(
   entries: readonly Entry[],
@@ -80,6 +82,7 @@ function cover(
   meta: ParsedDocument["meta"],
   tail: Tail,
   head: number,
+  budget: number | undefined,
 ): Pager {
   const title = presentText(section.block.title) ?? meta.title;
   const texts = [meta.subtitle, meta.author, meta.confidentiality].flatMap(
@@ -96,17 +99,23 @@ function cover(
     textHeight([title], CONTENT_WIDTH_PX, COVER_TITLE_FONT_PX, COVER_TITLE_PX) +
     textHeight(texts, CONTENT_WIDTH_PX, COVER_FONT_PX, COVER_LINE_PX) +
     (meta.period ? COVER_LINE_PX : 0);
-  return paged(rows, new Pager(ctx, { headerHeight }, head));
+  return paged(rows, new Pager(ctx, { headerHeight }, head, budget));
 }
 
 /** The first child takes the whole area; a table or repeat there is split as usual. */
-function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number): Pager | false {
+function hero(
+  entries: readonly Entry[],
+  ctx: Context,
+  tail: Tail,
+  head: number,
+  budget: number | undefined,
+): Pager | false {
   const index = entries.findIndex(isBlock);
   if (index < 0) return false;
   const found = cellOf((entries[index] as Block).node, ctx);
   if (!found) return false;
   const others = entries.slice(index + 1);
-  const pager = new Pager(ctx, undefined, head);
+  const pager = new Pager(ctx, undefined, head, budget);
   const area = CONTENT_HEIGHT_PX - head;
   const cell = { ...found, x: 0, width: CONTENT_WIDTH_PX, atomic: true };
   const row: Row = { cells: [cell], headings: [], footers: [], gap: GAP_PX, breakBefore: false };
@@ -130,6 +139,7 @@ function twoColumn(
   ctx: Context,
   tail: Tail,
   head: number,
+  budget: number | undefined,
 ): Pager | false {
   const index = entries.findIndex(isBlock);
   const others = entries.slice(index + 1);
@@ -137,7 +147,7 @@ function twoColumn(
   if (index < 0 || !others[0] || !isBlock(others[0])) return false;
   const left = cellOf((entries[index] as Block).node, ctx);
   if (!left) return false;
-  const pager = new Pager(ctx, undefined, head);
+  const pager = new Pager(ctx, undefined, head, budget);
   const area = CONTENT_HEIGHT_PX - head;
 
   // The right column first: what fits next to the left one.
@@ -225,6 +235,7 @@ function kpiChart(
   ctx: Context,
   tail: Tail,
   head: number,
+  budget: number | undefined,
 ): Pager | false {
   const grid = entries.filter(isBlock).find((entry) => {
     const node = resolveNode(entry.node, ctx.selection ?? {});
@@ -233,7 +244,7 @@ function kpiChart(
   if (!grid) return false;
   // Breaks before the first block do nothing: dropped before the grid moves in front of them.
   const others = entries.slice(entries.findIndex(isBlock)).filter((entry) => entry !== grid);
-  return paginate([{ ...grid, full: true }, ...others], ctx, tail, head);
+  return paginate([{ ...grid, full: true }, ...others], ctx, tail, head, budget);
 }
 
 /**
@@ -258,16 +269,18 @@ export function applyTemplate(
   meta: ParsedDocument["meta"],
   tail: Tail,
   head: number,
+  /** The same for every attempt on a section, `paginate` included. */
+  budget?: number,
 ): Pager | false {
   switch (template) {
     case "cover":
-      return cover(entries, section, ctx, meta, tail, head);
+      return cover(entries, section, ctx, meta, tail, head, budget);
     case "hero":
-      return uncut(ctx, (own) => hero(entries, own, tail, head));
+      return uncut(ctx, (own) => hero(entries, own, tail, head, budget));
     case "two-column":
-      return uncut(ctx, (own) => twoColumn(entries, own, tail, head));
+      return uncut(ctx, (own) => twoColumn(entries, own, tail, head, budget));
     case "kpi-chart":
-      return kpiChart(entries, ctx, tail, head);
+      return kpiChart(entries, ctx, tail, head, budget);
     default:
       return false;
   }
