@@ -1,4 +1,5 @@
 // Blocks → rows of the 12-column grid (the unit that is never divided), and their heights.
+import { highest, lowest } from "./extrema.ts";
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import { drawnBlock, withoutReplica } from "../../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
@@ -70,7 +71,12 @@ export interface Side {
 }
 
 const besideHeight = (sides: readonly Side[], ctx: Context): number =>
-  ctx.beside ? ctx.beside(sides) : Math.max(0, ...sides.map((s) => s.height));
+  ctx.beside
+    ? ctx.beside(sides)
+    : highest(
+        sides.map((s) => s.height),
+        0,
+      );
 
 export interface Cell {
   /** The block drawn (a switch is already its selected candidate). */
@@ -399,7 +405,12 @@ export function repeatLayout(
     const row = replicas
       .slice(start, start + columns)
       .filter((r) => !ctx.ignored?.has(r.node.path));
-    rows.push(Math.max(0, ...row.map((r) => cellHeight(r.node, each, contextOf(r)))));
+    rows.push(
+      highest(
+        row.map((r) => cellHeight(r.node, each, contextOf(r))),
+        0,
+      ),
+    );
   }
   const layout = {
     replicas,
@@ -487,14 +498,17 @@ const towards =
   (sides: readonly Side[]): number => {
     const kept = sides.filter((s) => !without.has(s.node));
     const on = kept.filter((s) => holdsPath(s.node.path, path) || holdsPath(path, s.node.path));
-    if (on.length > 0) return Math.max(...on.map((s) => s.height));
-    return kept.length > 0 ? Math.min(...kept.map((s) => s.height)) : 0;
+    if (on.length > 0) return highest(on.map((s) => s.height));
+    return kept.length > 0 ? lowest(kept.map((s) => s.height)) : 0;
   };
 
 const leavingOut =
   (without: ReadonlySet<BlockNode>) =>
   (sides: readonly Side[]): number =>
-    Math.max(0, ...sides.filter((s) => !without.has(s.node)).map((s) => s.height));
+    highest(
+      sides.filter((s) => !without.has(s.node)).map((s) => s.height),
+      0,
+    );
 
 /**
  * The most entries the tables of these replicas can draw for `fits` to hold, by replica path: first one
@@ -559,19 +573,19 @@ export function largestCaps(
   // A cap under the fewest entries of a table would leave it whole, so each table keeps at least those.
   const at = (cap: number) => new Map(able.map((r) => [r.path, Math.max(r.low, cap)]));
   const lows = able.map((r) => r.low);
-  const shared = Math.max(...lows);
+  const shared = highest(lows);
   const roomy = holds(at(shared));
-  const least = roomy ? shared : Math.min(...lows);
+  const least = roomy ? shared : lowest(lows);
   if (!roomy && !holds(at(least))) {
     for (const r of able) stuck.set(r.path, r.low);
     return stuck;
   }
-  const most = roomy ? Math.max(...able.map((r) => r.rows - 1)) : shared - 1;
+  const most = roomy ? highest(able.map((r) => r.rows - 1)) : shared - 1;
   const common = search(least, most, (cap) => holds(at(cap)));
   const caps = at(common);
   for (const repeat of new Set(able.map((r) => withoutReplica(r.path)))) {
     const own = able.filter((r) => withoutReplica(r.path) === repeat);
-    const rows = Math.max(...own.map((r) => r.rows));
+    const rows = highest(own.map((r) => r.rows));
     const raised = (cap: number) =>
       new Map([...caps, ...own.map((r) => [r.path, Math.max(r.low, cap)] as const)]);
     if (rows <= common) continue;

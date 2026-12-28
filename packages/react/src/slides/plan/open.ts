@@ -1,5 +1,6 @@
 // Lays out again a row that does not fit one slide (m10-rc2.md §4.2): side-by-side cells take a row
 // each, and a container gives its own rows. One level at a time, from the outside in, so it ends.
+import { highest } from "./extrema.ts";
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { CONTENT_HEIGHT_PX, CONTENT_WIDTH_PX, GAP_PX } from "./constants.ts";
 import {
@@ -46,8 +47,8 @@ function fit(row: Row, ctx: Context): { fits: boolean; cut: number } {
     (height, i) =>
       height + (i === 0 ? above : 0) + (i === layout.rows.length - 1 ? layout.omitted + below : 0),
   );
-  const highest = around + Math.max(...parts);
-  return { fits: false, cut: Math.max(0, highest - CONTENT_HEIGHT_PX) };
+  const tallest = around + highest(parts);
+  return { fits: false, cut: Math.max(0, tallest - CONTENT_HEIGHT_PX) };
 }
 
 /**

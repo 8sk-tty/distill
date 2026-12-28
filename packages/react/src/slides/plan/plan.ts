@@ -1,5 +1,6 @@
 // The slide plan (m4.md §3.1–3.3): a pure function of the document, the switch selection, the table
 // facts and the measured heights. The blocks `when` hides are removed first (`shown.ts`, m5.md 3.2).
+import { lowest } from "./extrema.ts";
 import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
 import { documentBlockIds } from "../../renderer/replica.tsx";
@@ -301,7 +302,10 @@ export function overflowAfterRender(
         (o) => o.y > item.y && o.x < item.x + item.width && item.x < o.x + o.width,
       );
       const area = areaHeight(titleArea, controlsHeight(switches));
-      const limit = Math.min(area, ...under.map((o) => o.y - o.headingHeight));
+      const limit = lowest(
+        under.map((o) => o.y - o.headingHeight),
+        area,
+      );
       if (bottom > limit)
         clipped.set(
           item.node,
