@@ -74,7 +74,7 @@ describe("csv: layout", () => {
   });
 
   test("semicolons are quoted too: some spreadsheet locales split on them", () => {
-    expect(cellOf("string", "a;=1+1")).toBe('"a;=1+1"');
+    expect(cellOf("string", "a;=1+1")).toBe(`"a;'=1+1"`);
     expect(toCsv([{ key: "k", label: "Size; cm", type: "string" }], [])).toBe(
       `${BOM}"Size; cm"\r\n`,
     );
@@ -83,7 +83,7 @@ describe("csv: layout", () => {
   });
 
   test("tabs are quoted too: some imports split on them", () => {
-    expect(cellOf("string", "a\t=1+1")).toBe('"a\t=1+1"');
+    expect(cellOf("string", "a\t=1+1")).toBe(`"a\t'=1+1"`);
   });
 });
 
@@ -610,11 +610,20 @@ describe("csv: formula guard", () => {
     'a;"=1+1;b',
     "a; \uFF1D1+1",
     "a;\u3000\u200B@SUM(A1)",
-  ])("%j starts no formula inside a later column or its label", (value) => {
+  ])("%j starts no formula inside a column or its label", (value) => {
     expect(liveCells(toCsv(columns, [{ id: "x", v: value, n: -5 }]))).toEqual([]);
+    expect(liveCells(toCsv(columns, [{ id: value, v: "x", n: -5 }]))).toEqual([]);
     expect(liveCells(toCsv([columns[0]!, { key: "v", label: value, type: "string" }], []))).toEqual(
       [],
     );
+  });
+
+  test("a quote left open in the line before starts no formula in the first column", () => {
+    const rows = [
+      { id: "x", v: 'a;"', n: 1 },
+      { id: "c;=1+1", v: "y", n: 2 },
+    ];
+    expect(liveCells(toCsv(columns, rows))).toEqual([]);
   });
 
   test("a negative number of a number column stays a number", () => {

@@ -36,38 +36,36 @@ export interface CsvFile {
 }
 
 /**
- * One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. The quote of the
- * first field of a line starts the line, so every reader keeps that value in one cell.
+ * One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. The first field of
+ * a line is no exception: a quote that such a reader left open in the line before ends at its quote.
  */
-function field(value: string | number | boolean, first: boolean): string {
+function field(value: string | number | boolean): string {
   let text = String(value);
   if (typeof value === "string") {
-    if (!first) {
-      text = text.replace(INNER_RUN, (all, run: string, sign: string | undefined) =>
-        sign === undefined ? all : run.replace(DELIMITERS, "$&'") + sign,
-      );
-    }
+    text = text.replace(INNER_RUN, (all, run: string, sign: string | undefined) =>
+      sign === undefined ? all : run.replace(DELIMITERS, "$&'") + sign,
+    );
     if (FORMULA_START.test(value)) text = `'${text}`;
   }
   return NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 /** The raw value, or empty where the table shows the cell as missing. */
-function cell(value: unknown, column: Column, first: boolean): string {
+function cell(value: unknown, column: Column): string {
   if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
     return "";
   }
   // The rule behind `format.cell`: the schema judges. Compared with `false` because it gives no
   // answer for a column type of a later schema, whose primitive values the table shows as text.
   if (isCellValueValid(column.type, value) === false) return "";
-  return field(value, first);
+  return field(value);
 }
 
 /** The whole file: BOM, the column labels, one line per row in the given order, CRLF line ends. */
 export function toCsv(columns: readonly Column[], rows: readonly Row[]): string {
   const records = [
-    columns.map((column, i) => field(column.label ?? column.key, i === 0)),
-    ...rows.map((row) => columns.map((column, i) => cell(row[column.key], column, i === 0))),
+    columns.map((column) => field(column.label ?? column.key)),
+    ...rows.map((row) => columns.map((column) => cell(row[column.key], column))),
   ];
   return BOM + records.map((record) => `${record.join(",")}\r\n`).join("");
 }
