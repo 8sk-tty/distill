@@ -2427,14 +2427,16 @@ function limitTableCells(
       };
     left -= onScreen;
     const maxRows = table.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS;
-    const perTable = Math.min(rows, maxRows) - MAX_PLAIN_TABLE_ROWS;
-    if (perTable <= 0) return undefined;
+    const printed = Math.min(rows, maxRows);
+    if (printed <= MAX_PLAIN_TABLE_ROWS) return undefined;
     printing.push(() => {
-      const onPaper = allTables(perTable);
+      // Past the rows on screen. The difference, so that rows the replicas share count once.
+      const onPaper = allTables(printed) - allTables(MAX_PLAIN_TABLE_ROWS);
       if (onPaper <= left) {
         left -= onPaper;
         return;
       }
+      // More is printed than is on screen, so the replicas have not used up the shared rows yet.
       const more = Math.floor(left / (columns * tables));
       left -= more * columns * tables;
       const lowered = MAX_PLAIN_TABLE_ROWS + more;

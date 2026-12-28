@@ -264,6 +264,30 @@ describe("maxTableCells", () => {
     expect(child(r, 0)).toMatchObject({ reason: "table_cells_limit_exceeded", type: "repeat" });
   });
 
+  test("the rows that replicas share are not counted again on paper", () => {
+    // 3 regions × header + 1,000 rows, of which 600 on screen: 1,003 lines of 2 cells.
+    const input = doc({ d: inline(1000, 3) }, [repeat("a", table("t"))]);
+    const r = boundary(
+      "table_cells_limit_exceeded",
+      input,
+      { maxTableCells: 2006 },
+      { maxTableCells: 2005 },
+    );
+    // 2 × (3 + 3 × 333) = 2,004 cells.
+    expect(child(r, 0).block.props.template.print).toEqual({ maxRows: 333 });
+  });
+
+  test("a table after a repeat gets what the shared rows leave", () => {
+    const input = doc({ d: inline(1000, 3), r: ref }, [
+      repeat("a", table("t")),
+      table("b", { dataset: "r" }),
+    ]);
+    expect(codes(limited(input, { maxTableCells: 2006 + 1002 }).diagnostics)).toEqual([]);
+    const r = limited(input, { maxTableCells: 2006 + 1001 });
+    expect(child(r, 0).block.props.template.print).toBeUndefined();
+    expect(child(r, 1).block.print).toEqual({ maxRows: 499 });
+  });
+
   test("a repeat of a ref table counts every replica and lowers the template's print rows", () => {
     const input = doc({ d: ref }, [repeat("a", table("t"), { values: ["x", "y"] })]);
     expect(codes(limited(input, { maxTableCells: 2004 }).diagnostics)).toEqual([]);
