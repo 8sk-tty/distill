@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RefDatasetState, RendererDiagnostic } from "../src/types.ts";
-import { harness, request, tick } from "./data-helpers.ts";
+import { harness, refEntry, request, tick } from "./data-helpers.ts";
 
 const ref = (s: unknown) => s as RefDatasetState;
 
@@ -109,4 +109,22 @@ describe("missing resolver safety net (seam decision 4)", () => {
     await tick();
     expect(ref(c.read()).status).toBe("ready");
   });
+});
+
+describe("a source key that names a built-in object property", () => {
+  const resolvers = { orders: async () => ({ rows: [], total: 0 }) };
+
+  test.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "%s has no resolver unless the app registered one",
+    async (sourceKey) => {
+      const h = harness({ datasets: { orders: refEntry(sourceKey) }, resolvers });
+      const c = h.store.createConsumer(request({ blockId: "tbl" }));
+      c.subscribe(() => {});
+      expect(ref(c.read()).status).toBe("error");
+      expect(h.reports().map((r) => r.code)).toEqual(["resolver_missing"]);
+      h.store.setOptions(h.options());
+      expect(ref(c.read()).status).toBe("error");
+      await expect(h.store.collectRows("orders", { cap: 100 })).rejects.toThrow();
+    },
+  );
 });
