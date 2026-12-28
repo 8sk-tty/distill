@@ -140,3 +140,15 @@ describe("notices of what the limits cut (m9.md 3.1)", () => {
     expect(height({ notices })).toBeGreaterThan(height({}));
   });
 });
+
+describe("very long lists", () => {
+  // More than an engine takes as the arguments of one call.
+  const LONG = 1_100_000;
+  const nodeOf = (block: Raw) => ({ status: "ok", path: "root", block, children: [] }) as never;
+
+  test("a kpi_grid of any number of items has a height", () => {
+    const items = Array.from({ length: LONG }, () => ({ label: "", value: 0 }));
+    const node = nodeOf({ id: "k", type: "kpi_grid", props: { items } });
+    expect(blockHeight(node, 1168)).toBeGreaterThan(0);
+  });
+});

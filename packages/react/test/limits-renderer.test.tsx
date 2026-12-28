@@ -13,6 +13,7 @@ import { getMessages, interpolate } from "../src/i18n/index.ts";
 import { datasetsOf } from "../src/renderer/dataset-notices.ts";
 import { followTarget } from "../src/slides/follow-slide.ts";
 import { cellHeight } from "../src/slides/plan/rows.ts";
+import { md, section } from "./slides-plan-helpers.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
   DatasetState,
@@ -865,5 +866,67 @@ describe("a chart over maxPointsPerChart does no work on its rows", () => {
       expectNoticeOnly(await over(props, ROWS, { chartAdapters: [adapter] }));
     }
     expect(calls).toBe(0);
+  });
+});
+
+describe("maxSlides", () => {
+  const sections = doc(
+    [1, 2, 3].map((i) => section(`s${i}`, [md(`m${i}`)])),
+    inlineDataset,
+  );
+  const cut = (count: number) => interpolate(MESSAGES.slidesTruncated, { count: String(count) });
+
+  test("on screen: exactly at the limit says nothing; one over says so and stops there", async () => {
+    const v = await mount({ document: sections, mode: "slides", limits: { maxSlides: 3 } });
+    expect(slideCount(v)).toBe(3);
+    expect(v.text()).not.toContain(cut(3));
+    expect(v.codes()).toEqual([]);
+
+    // A new limit alone replans; a slide the host asks for past the end is the last one.
+    await v.render({
+      document: sections,
+      mode: "slides",
+      limits: { maxSlides: 2 },
+      state: { slide: 2, switch: {}, sort: {} },
+    });
+    expect(slideCount(v)).toBe(2);
+    expect(onScreen(v).blocks).toEqual(["m2"]);
+    expect(v.text()).toContain(cut(2));
+    expect(v.codes()).toEqual(["slides_limit_exceeded"]);
+  });
+
+  test("in print: the notice is on the extra last page", async () => {
+    const v = await mount({
+      document: sections,
+      mode: "slides",
+      target: "print",
+      limits: { maxSlides: 2 },
+    });
+    expect(v.count("data-distill-slide")).toBe(2);
+    expect(v.count("data-distill-slide-notices")).toBe(1);
+    expect(v.text()).toContain(cut(2));
+  });
+});
+
+// Already what the table blocks do with `print.maxRows`; kept so a lowered one stays visible.
+describe("print.maxRows lowered by maxTableCells", () => {
+  const rows = Array.from({ length: 300 }, (_, i) => ({ region: `r${i}`, sales: i, cost: i }));
+  const long = doc([{ id: "t", type: "table", dataset: "api", props: {} }], {
+    ...inlineDataset,
+    rows,
+  });
+  // Three columns: the header and the 200 rows on screen take 603 cells; 10 more rows print.
+  const limits = { maxTableCells: 633 };
+  const omitted = interpolate(MESSAGES.omittedRows, { count: "90" });
+
+  test.each([
+    { target: "print" },
+    { mode: "slides", state: { slide: 99, switch: {}, sort: {} } }, // the last slide
+    { mode: "slides", target: "print" },
+  ] as const)("says how many rows are left out: %j", async (view) => {
+    const v = await mount({ document: long, limits, ...view });
+    expect(v.text()).toContain(omitted);
+    expect(v.text()).toContain("r209");
+    expect(v.text()).not.toContain("r210");
   });
 });
