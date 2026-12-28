@@ -820,10 +820,11 @@ describe("a repeat the limits left without replicas", () => {
 describe("a chart over maxPointsPerChart does no work on its rows", () => {
   const over = (props: object, rows: object[] = ROWS, extra: Partial<DistillRendererProps> = {}) =>
     mount({
-      document: doc(
-        [{ id: "chart", type: "chart", title: "Sales chart", dataset: "api", props }],
-        { type: "inline", columns: COLUMNS, rows },
-      ),
+      document: doc([{ id: "chart", type: "chart", title: "Sales chart", dataset: "api", props }], {
+        type: "inline",
+        columns: COLUMNS,
+        rows,
+      }),
       limits: { maxPointsPerChart: 4 },
       ...extra,
     });

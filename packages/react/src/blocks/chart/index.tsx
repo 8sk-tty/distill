@@ -206,8 +206,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Over the limit nothing is cut off or thinned out: the whole figure gives way (m9.md 3.4). Decided from the counts
   // alone, before anything is made from the rows (m10-rc3.md 2.4): no series rows, axes, marks, slices or grid.
   const points = sourceRows.length * (isPie ? 1 : cp.series.length);
-  const tooManyPoints =
-    points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart);
+  const tooManyPoints = points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart);
   // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
   const plan = planSeries({ cp: tooManyPoints ? { ...cp, series: [] } : cp, hidden, columns });
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
@@ -216,12 +215,19 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const rows = toChartRows(sourceRows, cp.x, fields);
     // A stacked line adds up the lines that are drawn on its axis, so switching one off re-stacks the rest.
     return withLineStacks(rows, plan.lineStackGroups);
-  }, [sourceRows, cp.x, fields.join("\u0000"), JSON.stringify(plan.lineStackGroups), tooManyPoints]);
+  }, [
+    sourceRows,
+    cp.x,
+    fields.join("\u0000"),
+    JSON.stringify(plan.lineStackGroups),
+    tooManyPoints,
+  ]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
   // Reference lines and annotations that are drawn, and the annotations that match nothing (pie / donut have none).
-  const planned = isPie || tooManyPoints
-    ? { referenceLines: [], annotations: [], anchorAxis: "primary" as const, unmatched: [] }
-    : planMarks({ cp, series: plan, rows: chartRows, totals: totalsOf(block.props, sourceRows) });
+  const planned =
+    isPie || tooManyPoints
+      ? { referenceLines: [], annotations: [], anchorAxis: "primary" as const, unmatched: [] }
+      : planMarks({ cp, series: plan, rows: chartRows, totals: totalsOf(block.props, sourceRows) });
   // A narrow screen draws numbers in the figure and the text in a list below it; print and wider tiers draw the text.
   const numberedMarks = tier === "narrow" && target !== "print";
   const marks: ChartMarks = {
@@ -259,8 +265,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     if (d !== undefined) diagnose(d);
   }, [blockId, pieSkipped, diagnose]);
   // A funnel reports its own rows that are no stage; with no stage above 0 there is nothing to draw.
-  const funnelKey =
-    cp.chartType === "funnel" && !tooManyPoints ? cp.series[0]?.field : undefined;
+  const funnelKey = cp.chartType === "funnel" && !tooManyPoints ? cp.series[0]?.field : undefined;
   useEffect(() => {
     if (funnelKey === undefined) return;
     const d = funnelSkippedDiagnostic(blockId, sourceRows, funnelKey);
@@ -389,7 +394,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const valueKey = cp.series[0]?.field;
   let minWidth: number | undefined;
   let drawHeight = screenHeight;
-  if (printSize === undefined && rowField !== undefined && valueKey !== undefined && !tooManyPoints) {
+  if (
+    printSize === undefined &&
+    rowField !== undefined &&
+    valueKey !== undefined &&
+    !tooManyPoints
+  ) {
     const grid = heatmapGrid(sourceRows, cp.x, rowField.key, valueKey);
     minWidth = heatmapMinWidth(
       grid.xs.length,
