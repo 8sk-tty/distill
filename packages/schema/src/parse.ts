@@ -1059,11 +1059,6 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): voi
 }
 
 /**
- * Validates one unit (block, dataset, filter...) with the strict schema.
- * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
- * Strict mode accepts nothing that the strict schema rejects.
- */
-/**
  * `schema.safeParse`, except that too many invalid values are one issue rather than an exception:
  * Zod passes the issues of a nested list or record as call arguments, which the engine limits.
  */
@@ -1078,6 +1073,11 @@ function safely<T>(schema: z.ZodType<T>, value: unknown): z.ZodSafeParseResult<T
   }
 }
 
+/**
+ * Validates one unit (block, dataset, filter...) with the strict schema.
+ * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
+ * Strict mode accepts nothing that the strict schema rejects.
+ */
 function validateUnit<T>(
   schema: z.ZodType<T>,
   input: unknown,
@@ -1722,7 +1722,6 @@ function dropMalformedDefault(raw: unknown): unknown {
   return rest;
 }
 
-/** Semantic checks over the filters (ADR 0002 D-5). */
 /**
  * A custom block's schema is the host's code: one that throws fails its own block like an invalid
  * value. Only its `safeParse` is caught, so errors of this library are not swallowed.
@@ -1740,6 +1739,7 @@ function guarded(schema: z.ZodType): z.ZodType {
   return { safeParse } as unknown as z.ZodType;
 }
 
+/** Semantic checks over the filters (ADR 0002 D-5). */
 function checkFilters(
   ctx: Ctx,
   parsed: readonly ParsedFilter[],
