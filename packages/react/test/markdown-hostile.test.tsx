@@ -114,6 +114,8 @@ const HOSTILE: [string, string][] = [
   ["emphasis over lines that open no item", fill("a* b*\n2. ")],
   ["emphasis over indented lines", fill("a* b*\n    - ")],
   ["emphasis over rows of no table", `| a |\n|---|---|\n${fill("| a* b* |\n")}`],
+  ["emphasis over numbers inside an item", `1. x\n${fill("   2. a* b*\n")}`],
+  ["emphasis over rows of no table but for a space", `| a |\u00a0\n|---|\n${fill("| a* b* |\n")}`],
   ["emphasis over CRLF lines", fill("*a_ \r\n")],
   ["autolink starts before dots", `${"_www.".repeat(1_300)}${".".repeat(13_000)}_b`],
   ["http starts before dots", `${"_http://".repeat(800)}${".".repeat(13_000)}_b`],

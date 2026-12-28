@@ -20,8 +20,11 @@ const LINE_END = /\r\n?|\n/;
 const BLANK = /^[ \t]*$/;
 /** An item that ends the paragraph before it, whatever that is: a bullet or `1.`, with text. */
 const ITEM = /^ {0,3}(?:[-+*]|1([.)]))[ \t]+[^ \t]/;
-/** An item with any number: it ends a paragraph only right after an item of the same list. */
-const NUMBERED_ITEM = /^ {0,3}\d{1,9}([.)])[ \t]+[^ \t]/;
+/**
+ * An item with any number: it ends a paragraph only right after an item of the same list, and only
+ * when it is not indented as far as the text of that item.
+ */
+const NUMBERED_ITEM = /^( {0,3})(\d{1,9}[.)])[ \t]+[^ \t]/;
 const TABLE_ROW = /^ {0,3}\|/;
 const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
 /** An escaped backslash or pipe, or a pipe between two cells. */
@@ -94,17 +97,26 @@ function pairs(opener: Run, closer: Run): boolean {
   );
 }
 
+/** A line without the spaces and tabs at its end. Any other blank is part of a cell. */
+function withoutTrailingBlanks(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end -= 1;
+  return line.slice(0, end);
+}
+
 /** The number of cells of a line that starts with a pipe. */
 function cellCount(line: string): number {
-  const pipes = (line.trimEnd().match(PIPES) ?? []).filter((pipe) => pipe === "|").length;
-  return /(?:^|[^\\])(?:\\\\)*\|$/.test(line.trimEnd()) ? pipes - 1 : pipes;
+  const row = withoutTrailingBlanks(line);
+  const pipes = (row.match(PIPES) ?? []).filter((pipe) => pipe === "|").length;
+  return /(?:^|[^\\])(?:\\\\)*\|$/.test(row) ? pipes - 1 : pipes;
 }
 
 /** Whether two lines at the start of a block open a table: as many delimiters as header cells. */
 function opensTable(header: string, delimiters: string | undefined): boolean {
   if (delimiters === undefined || !TABLE_ROW.test(header) || !TABLE_ROW.test(delimiters))
     return false;
-  const cells = delimiters.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+  const row = withoutTrailingBlanks(delimiters);
+  const cells = row.replace(TABLE_ROW, "").replace(/\|$/, "").split("|");
   return cells.every((cell) => DELIMITER_CELL.test(cell)) && cells.length === cellCount(header);
 }
 
@@ -118,8 +130,8 @@ export function pairedTexts(text: string): string[] {
   const lines = text.split(LINE_END);
   let open = false;
   let table = false;
-  /** The mark after the number, when the line before is a numbered item. */
-  let numbered: string | undefined;
+  /** When the line before is a numbered item: the mark after its number, and where its text can start. */
+  let numbered: { mark: string; text: number } | undefined;
   lines.forEach((line, i) => {
     if (BLANK.test(line)) {
       open = table = false;
@@ -128,11 +140,15 @@ export function pairedTexts(text: string): string[] {
     }
     if (!open) table = opensTable(line, lines[i + 1]);
     else if (table) table = TABLE_ROW.test(line);
-    const mark = NUMBERED_ITEM.exec(line)?.[1];
-    const item = ITEM.test(line) || (mark !== undefined && mark === numbered);
+    const [, indent = "", number = ""] = NUMBERED_ITEM.exec(line) ?? [];
+    const mark = number.slice(-1);
+    const item =
+      ITEM.test(line) ||
+      (number !== "" && mark === numbered?.mark && indent.length < numbered.text);
     // The first line of a block, or one that interrupts it.
     const starts = !open || table || item;
-    numbered = starts ? mark : undefined;
+    numbered =
+      starts && number !== "" ? { mark, text: indent.length + number.length + 1 } : undefined;
     if (starts) texts.push([line]);
     else texts.at(-1)?.push(line);
     open = true;
