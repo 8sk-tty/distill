@@ -1,6 +1,7 @@
 // Inline datasets: the matching rules of ADR 0002 D-5, seen through the store.
 import { describe, expect, test } from "bun:test";
-import type { Row } from "@8sk-tty/distill-schema";
+import type { Column, Row } from "@8sk-tty/distill-schema";
+import { filterRows } from "../src/data/filter-match.ts";
 import { resolveDatasetFilters } from "../src/data/filtered.ts";
 import type {
   DatasetState,
@@ -170,5 +171,56 @@ describe("inline store", () => {
     expect(ns(even)).toEqual([0, 2, 4, 6, 8]);
     expect(read([nameContains("odd")])).toBe(odd);
     expect(read([])).toBe(rows);
+  });
+});
+
+describe("filterRows with many conditions", () => {
+  const columns: Column[] = [
+    { key: "s", type: "string" },
+    { key: "at", type: "datetime" },
+  ];
+  const rows = [
+    { s: "Alpha", at: "2026-01-01T00:00:00Z" },
+    { s: "beta", at: "2026-02-01T00:00:00Z" },
+    { s: "gamma", at: "2026-03-01T00:00:00Z" },
+  ];
+
+  test("different conditions on one column are each tried", () => {
+    const filtered = filterRows(rows, columns, [
+      {
+        id: "f",
+        type: "search",
+        conditions: [
+          { field: "s", op: "contains", value: "ALPHA" },
+          { field: "s", op: "contains", value: "ALPHA" },
+          { field: "s", op: "eq", value: "beta" },
+          { field: "s", op: "in", value: ["gamma"] },
+        ],
+      },
+    ]);
+    expect(filtered).toEqual(rows);
+    const ranged = filterRows(rows, columns, [
+      {
+        id: "d",
+        type: "date_range",
+        conditions: [
+          { field: "at", op: "range", value: { lt: "2026-01-15T00:00:00Z" } },
+          { field: "at", op: "range", value: { gte: "2026-02-15T00:00:00Z" } },
+        ],
+      },
+    ]);
+    expect(ranged).toEqual([rows[0]!, rows[2]!]);
+  });
+
+  test("a condition repeated many times costs no more than once", () => {
+    const many = Array.from({ length: 20_000 }, () => ({ s: "row", at: "2026-01-01T00:00:00Z" }));
+    const conditions = Array.from({ length: 20_000 }, () => ({
+      field: "s",
+      op: "contains" as const,
+      value: "absent",
+    }));
+    const start = performance.now();
+    expect(filterRows(many, columns, [{ id: "f", type: "search", conditions }])).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
