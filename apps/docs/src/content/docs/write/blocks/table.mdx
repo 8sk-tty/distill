@@ -17,7 +17,8 @@ import example from "../../../../examples/blocks/table.json";
 出しません。`defaultSort`・`groupBy`・アプリの `state.sort` は効くので、`page` と `cursor` の `ref` の関数にはその並び順が渡ります
 （見出しを押して渡ることはありません）。実際にその列で並んでいるときは、矢印と `aria-sort`、カード表示の
 選択中の値が出ます。`defaultSort` がこの列にあると、読む人がほかの列で並べ替えた後、画面からは既定の順に
-戻せません。`sortable` を使う文書には `minRenderer: "1.0.0"` を勧めます（rc の間は書かないでください）。
+戻せません。並べ替えられる列が 1 つも無い表のカード表示では、選択欄は今の並び順だけを示し、
+「指定なし」も出しません。`sortable` を使う文書には `minRenderer: "1.0.0"` を勧めます（rc の間は書かないでください）。
 
 フィールドの一覧は[`table` のリファレンス](/reference/blocks/table/)を参照してください。
 
