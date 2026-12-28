@@ -816,3 +816,54 @@ describe("a repeat the limits left without replicas", () => {
     expect(height([MESSAGES.valuesTruncated])).toBeGreaterThan(height([]));
   });
 });
+
+describe("a chart over maxPointsPerChart does no work on its rows", () => {
+  const over = (props: object, rows: object[] = ROWS, extra: Partial<DistillRendererProps> = {}) =>
+    mount({
+      document: doc([{ id: "chart", type: "chart", title: "Sales chart", dataset: "api", props }], {
+        type: "inline",
+        columns: COLUMNS,
+        rows,
+      }),
+      limits: { maxPointsPerChart: 4 },
+      ...extra,
+    });
+  const bar = { chartType: "bar", x: "region", series: [{ field: "sales" }] };
+
+  const expectNoticeOnly = (v: Awaited<ReturnType<typeof over>>) => {
+    expect(v.text()).toContain(MESSAGES.chartTooManyPoints);
+    expect(v.codes()).toEqual(["chart_points_limit_exceeded"]);
+    expect(v.ready).toEqual([0]);
+  };
+
+  test("an annotation that matches nothing is not looked for", async () => {
+    expectNoticeOnly(await over({ ...bar, annotations: [{ x: "Nowhere", text: "note" }] }));
+  });
+
+  test("funnel rows that are no stage are not reported", async () => {
+    const rows = ROWS.map((row, i) => ({ ...row, sales: i === 0 ? -1 : row.sales }));
+    expectNoticeOnly(await over({ ...bar, chartType: "funnel" }, rows));
+  });
+
+  test("a pie with no slice still says it has too many points", async () => {
+    const rows = ROWS.map((row) => ({ ...row, sales: 0 }));
+    expectNoticeOnly(await over({ ...bar, chartType: "pie" }, rows));
+  });
+
+  test("the host's chart adapter is not called", async () => {
+    let calls = 0;
+    const adapter: ChartAdapter = {
+      name: "counting",
+      supports: () => true,
+      component: () => {
+        calls++;
+        return null;
+      },
+    };
+    for (const chartType of ["bar", "heatmap"]) {
+      const props = { ...bar, chartType, ...(chartType === "heatmap" ? { y: "region" } : {}) };
+      expectNoticeOnly(await over(props, ROWS, { chartAdapters: [adapter] }));
+    }
+    expect(calls).toBe(0);
+  });
+});

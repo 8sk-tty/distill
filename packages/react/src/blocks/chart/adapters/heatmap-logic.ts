@@ -160,9 +160,17 @@ export const cellOutlined = (width: number, height: number): boolean =>
 /** `text`, cut with an ellipsis when it is wider than `max` at `fontSize`. */
 export function fitText(text: string, max: number, fontSize = 12, widthOf = textWidth): string {
   if (widthOf(text, fontSize) <= max) return text;
-  let cut = [...text];
-  while (cut.length > 1 && widthOf(`${cut.join("")}…`, fontSize) > max) cut = cut.slice(0, -1);
-  return `${cut.join("")}…`;
+  const chars = [...text];
+  // The longest start that fits with the ellipsis, one character at least. A longer start is never narrower, so it
+  // is found by halving: a text is measured a few times, not once for every character it loses.
+  let low = 1;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (widthOf(`${chars.slice(0, mid).join("")}…`, fontSize) > max) high = mid - 1;
+    else low = mid;
+  }
+  return `${chars.slice(0, low).join("")}…`;
 }
 
 /** The most of a chart's width one column of labels may take (funnel sides, printed heatmap rows). */
