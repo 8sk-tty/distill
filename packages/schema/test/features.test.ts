@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { FEATURES, featurePath, newestFeatures } from "../src/features.ts";
+import { FEATURES, featurePath, indexStep, newestFeatures } from "../src/features.ts";
 import { toJSONSchema } from "../src/index.ts";
 import { compareSemver } from "../src/semver.ts";
 
@@ -20,6 +20,8 @@ function using(feature: string): object {
     if (step === undefined) return value ?? { some: "value" };
     if (step === "*") return { any: fill(next) };
     if (step.endsWith("[]")) return { [step.slice(0, -2)]: [fill(next)] };
+    const nth = indexStep(step);
+    if (nth) return { [nth.name]: Array.from({ length: nth.index + 1 }, () => fill(next)) };
     return { [step]: fill(next) };
   };
   if (owner === undefined) {
@@ -73,6 +75,34 @@ describe("newestFeatures", () => {
       version: "0.8.0",
       features: ["block.emptyMessage"],
     });
+  });
+
+  test("asks for the version that first applies a field, not the one that first accepts it", () => {
+    const layout = { narrow: { hidden: true }, report: { order: 1 } };
+    expect(
+      newestFeatures(doc(block("markdown", { layout, print: { breakBefore: true } }))),
+    ).toEqual({
+      version: "0.2.0",
+      features: ["block.layout.narrow", "block.layout.report.order", "block.print.breakBefore"],
+    });
+    // A v0.1 renderer applies these.
+    const old = { layout: { colSpan: 6, report: { colSpan: 12 } }, print: { maxRows: 10 } };
+    expect(newestFeatures(doc(block("table", old)))).toBeUndefined();
+  });
+
+  test("asks for v0.3 only from the second comparison of a KPI", () => {
+    const kpi = (count: number) => {
+      const comparisons = Array.from({ length: count }, () => ({ value: 1, kind: "absolute" }));
+      return doc(block("kpi_grid", { props: { items: [{ comparisons }] } }));
+    };
+    expect(newestFeatures(kpi(1))).toBeUndefined();
+    expect(newestFeatures(kpi(2))?.version).toBe("0.3.0");
+  });
+
+  test("asks for v0.4 only when `visibility` names the slides", () => {
+    const shown = (visibility: string[]) => doc(block("markdown", { visibility }));
+    expect(newestFeatures(shown(["dashboard", "report"]))).toBeUndefined();
+    expect(newestFeatures(shown(["dashboard", "slides"]))?.version).toBe("0.4.0");
   });
 
   test("reads the root block too", () => {

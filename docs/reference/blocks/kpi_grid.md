@@ -27,7 +27,7 @@ KPI のカードを並べるブロック。
 | `value` | number \| null | ✓ |  | 指標の値。欠損は `null` |
 | `format` | [Format](../format.md) |  |  | 値の整形 |
 | `sentiment` | `"positive"` \| `"negative"` \| `"neutral"` |  |  | 値の良し悪し。色を決める（増減の向きではない）。省略時は `neutral` |
-| `comparisons` | object[] |  |  | 前月比などの比較。表示するのは先頭の 3 件まで（超えた分は `kpi_comparisons_truncated`） |
+| `comparisons` | object[] |  |  | 前月比などの比較。表示するのは先頭の 3 件まで（超えた分は `kpi_comparisons_truncated`）（2 件目以降は v0.3 から） |
 | `target` | object |  |  | 目標。達成率はバッチ処理で計算して `achievement` に書く（ライブラリは計算しない）（v0.3 から） |
 | `sparkline` | object |  |  | カードに添える小さな推移の線。値はバッチ処理で用意する（v0.3 から） |
 

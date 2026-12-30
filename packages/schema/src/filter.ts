@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { isCellValueValid, type Column, type ColumnType } from "./dataset.ts";
+import { SEARCH_MAX_CODE_POINTS } from "./filter-state.ts";
+import { isLongerThan } from "./limits.ts";
 
 export const filterValueSchema = z.union([
   z.string(),
@@ -65,7 +67,10 @@ export function defaultValueProblem(filter: Filter, value: FilterValue): string 
   const options = filter.options?.length ? new Set(filter.options) : undefined;
   switch (filter.type) {
     case "search":
-      return typeof value === "string" ? undefined : "a search filter takes a string";
+      if (typeof value !== "string") return "a search filter takes a string";
+      return isLongerThan(value, SEARCH_MAX_CODE_POINTS)
+        ? `a search filter takes at most ${SEARCH_MAX_CODE_POINTS} characters`
+        : undefined;
     case "select":
       if (typeof value !== "string") return "a select filter takes a string";
       return value !== "" && options && !options.has(value) ? notAnOption(value) : undefined;

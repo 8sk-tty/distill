@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FEATURES, featurePath } from "../src/features.ts";
+import { FEATURES, featurePath, indexStep } from "../src/features.ts";
 import { toJSONSchema } from "../src/index.ts";
 import { descriptions } from "./reference-descriptions.ts";
 
@@ -191,7 +191,8 @@ function build(document: Schema) {
     else if (owner !== undefined) nodes = blocks.filter((b) => kindOf(b) === owner);
     let pointers = nodes.map((node) => node.at);
     for (const step of steps) {
-      const name = step.replace("[]", "");
+      const nth = indexStep(step);
+      const name = nth?.name ?? step.replace("[]", "");
       const found = nodes.flatMap(formsOf).flatMap((form) => {
         if (name === "*")
           return typeof form.schema.additionalProperties === "object"
@@ -203,7 +204,7 @@ function build(document: Schema) {
       });
       pointers = found.map(({ at }) => at);
       nodes = found.map(({ node }) => node);
-      if (step.endsWith("[]"))
+      if (nth !== undefined || step.endsWith("[]"))
         nodes = nodes
           .flatMap(formsOf)
           .filter((form) => form.schema.items)
@@ -227,9 +228,11 @@ function build(document: Schema) {
     const values = new Map<string, string[]>();
     const add = (at: string, text: string) => since.set(at, [...(since.get(at) ?? []), text]);
     for (const feature of features) {
-      const { value } = featurePath(feature);
+      const { value, steps } = featurePath(feature);
+      const nth = indexStep(steps.at(-1) ?? "");
       for (const at of featurePointers(feature)) {
-        if (value === undefined) add(at, from);
+        if (nth !== undefined) add(at, `${nth.index + 1} 件目以降は ${from}`);
+        else if (value === undefined) add(at, from);
         else values.set(at, [...(values.get(at) ?? []), code(value)]);
       }
     }

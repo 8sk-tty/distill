@@ -4,7 +4,8 @@
 // Reads raw JSON: the document does not have to be valid.
 //
 // The version is that of the renderer, not of the schema: chart types, `filters`, `url` datasets and
-// `layout.slides` were valid v1 before a renderer could show them.
+// `layout.slides` were valid v1 before a renderer could show them. ADR 0002 lists these fields
+// (section C, 「フェーズごとの扱いのまとめ」); an older renderer ignores them without a notice.
 //
 // A new field, block type or value of schema v1 gets an entry here in the change that adds it
 // (`test/features.test.ts` fails otherwise for a field or a block type).
@@ -12,7 +13,7 @@
 /**
  * An entry is a path. It starts at the top of the document, at a block type (`table.props.csv`) or
  * at `block` (any block). `name[]` goes through the items of an array, `*` through the values of a
- * record, and `=value` at the end asks for that value.
+ * record, `name[1]` asks for a second item of an array, and `=value` at the end asks for that value.
  * What came together with a listed parent (the fields of a new block type) is not listed again.
  */
 export const FEATURES = [
@@ -24,6 +25,12 @@ export const FEATURES = [
       "meta.author",
       "meta.confidentiality",
       "filters",
+      "block.layout.narrow",
+      "block.layout.medium",
+      "block.layout.dashboard.order",
+      "block.layout.report.order",
+      "block.print.breakBefore",
+      "block.print.keepTogether",
       "stack",
       "section",
       "page_break",
@@ -46,6 +53,7 @@ export const FEATURES = [
       "block.transform",
       "block.layout.rowSpan",
       "block.layout.minHeight",
+      "kpi_grid.props.items[].comparisons[1]",
       "kpi_grid.props.items[].target",
       "kpi_grid.props.items[].sparkline",
       "chart.props.chartType=pie",
@@ -76,6 +84,7 @@ export const FEATURES = [
       "report.toc",
       "report.tocDepth",
       "block.layout.slides",
+      "block.visibility[]=slides",
       "chart.props.chartType=scatter",
       "chart.props.chartType=heatmap",
       "chart.props.chartType=funnel",
@@ -145,6 +154,13 @@ export function featurePath(feature: string): Pick<Entry, "owner" | "steps" | "v
   return { owner, steps, value };
 }
 
+/** Splits a step such as `comparisons[1]`: the name and the index. Undefined for another step. */
+export function indexStep(step: string): { name: string; index: number } | undefined {
+  const at = step.indexOf("[");
+  if (at === -1 || step.endsWith("[]")) return undefined;
+  return { name: step.slice(0, at), index: Number(step.slice(at + 1, -1)) };
+}
+
 const ENTRIES: Entry[] = FEATURES.flatMap(([version, features]) =>
   features.map((feature) => ({ version, feature, ...featurePath(feature) })),
 );
@@ -159,6 +175,11 @@ function reaches(start: unknown, steps: readonly string[], value: string | undef
   if (step === undefined) return value === undefined ? isUsed(start) : start === value;
   if (!isObject(start)) return false;
   if (step === "*") return Object.values(start).some((item) => reaches(item, rest, value));
+  const nth = indexStep(step);
+  if (nth !== undefined) {
+    const list = own(start, nth.name);
+    return Array.isArray(list) && reaches(list[nth.index], rest, value);
+  }
   if (!step.endsWith("[]")) return reaches(own(start, step), rest, value);
   const items = own(start, step.slice(0, -2));
   return Array.isArray(items) && items.some((item) => reaches(item, rest, value));

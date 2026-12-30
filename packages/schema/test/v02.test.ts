@@ -421,6 +421,20 @@ describe("filters", () => {
     }
   });
 
+  test("a search default has the limit of the search box: 200 characters", () => {
+    const search = (defaultValue: string) =>
+      one({ type: "search", defaultValue, bindings: bindTo("d", "name") });
+    // Characters, not UTF-16 units.
+    for (const text of ["a".repeat(200), "𠮷".repeat(200)]) {
+      expect(codes(search(text))).toEqual([]);
+      expect(defaultOf(search(text))).toBe(text);
+    }
+    for (const text of ["a".repeat(201), "𠮷".repeat(201)]) {
+      expect(codes(search(text))).toEqual(["filter_default_invalid"]);
+      expect(defaultOf(search(text))).toBeUndefined();
+    }
+  });
+
   test("a date_range default needs real YYYY-MM-DD dates in order", () => {
     for (const defaultValue of [
       { from: "2026/01/01" },

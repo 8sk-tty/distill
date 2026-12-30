@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildReference, generateReference } from "../scripts/generate-reference.ts";
 import { descriptions } from "../scripts/reference-descriptions.ts";
-import { FEATURES, featurePath } from "../src/features.ts";
+import { FEATURES, featurePath, indexStep } from "../src/features.ts";
 import { toJSONSchema } from "../src/index.ts";
 
 const REFERENCE_DIR = fileURLToPath(new URL("../../../docs/reference", import.meta.url));
@@ -328,13 +328,16 @@ describe("version notes", () => {
     );
   };
   const keysOf = (entry: (typeof entries)[number]) =>
-    pagesOf(entry).map((page) => `${page} ${entry.steps.at(-1)!.replace("[]", "")}`);
+    pagesOf(entry).map((page) => `${page} ${entry.steps.at(-1)!.replace(/\[\d*\]$/, "")}`);
 
   test.each(listedFields.map((entry) => [entry.feature, entry] as const))(
     "marks the row of %s",
     (_, entry) => {
       const rows = marked.filter(({ key }) => keysOf(entry).includes(key));
-      const text = entry.value === undefined ? entry.note : `\`${entry.value}\``;
+      const nth = indexStep(entry.steps.at(-1)!);
+      // An entry about an item of a list says from which item on.
+      const plain = nth === undefined ? entry.note : `${nth.index + 1} 件目以降は ${entry.note}`;
+      const text = entry.value === undefined ? plain : `\`${entry.value}\``;
       expect(rows.some(({ row }) => row.includes(text) && row.includes(entry.note))).toBe(true);
     },
   );

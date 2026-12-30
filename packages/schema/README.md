@@ -62,7 +62,7 @@ const parsed = parseDocument(json);
 | `period_invalid` | `meta.period` が暦に無い日付、または `from` が `to` より後 | `meta.period` |
 | `filter_duplicate_id` | `filters` の `id` が重複している | 重複したフィルタすべて |
 | `filter_binding_invalid` | `bindings` の `dataset` が無い・使えない、列が無い、列の型がフィルタに合わない、number 列に結びつけた `options` が数値でない、`options` を省いた select 系が inline のデータセットに結びついていない | その結びつき（1 つも残らなければフィルタごと） |
-| `filter_default_invalid` | `defaultValue` が型に合わない、`options` に無い、暦に無い日付、`from` が `to` より後 | `defaultValue` |
+| `filter_default_invalid` | `defaultValue` が型に合わない、`options` に無い、`search` で 200 文字を超える、暦に無い日付、`from` が `to` より後 | `defaultValue` |
 
 - 描画側が `state.filters` を検査して出す `filter_state_unknown`・`filter_state_invalid` は、スキーマの検証ではなく Renderer の診断（[`@8sk-tty/distill` の README](../react/README.md#フィルタ)）
 - 0.1.0 の厳格モードを通っていた文書でも、`filters` に重複した `id` や不備のある `bindings`・`defaultValue` があれば、新しく厳格モードで落ちる（寛容な検証では警告で、そのフィルタか値だけが無効になる）
