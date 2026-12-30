@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { FEATURES, featurePath, newestFeatures } from "../src/features.ts";
+import { toJSONSchema } from "../src/index.ts";
 import { compareSemver } from "../src/semver.ts";
 
 const block = (type: string, extra: object = {}) => ({ id: "b", type, props: {}, ...extra });
@@ -115,5 +116,65 @@ describe("newestFeatures", () => {
           : [];
       });
     expect(low).toEqual([]);
+  });
+});
+
+/** Every type as "chart:" and every field as "chart: props grid", from the nearest type down. */
+function fieldsOf(schema: unknown): Set<string> {
+  const found = new Set<string>();
+  const walk = (node: unknown, path: string): void => {
+    if (typeof node !== "object" || node === null) return;
+    const { properties } = node as { properties?: Record<string, { const?: unknown }> };
+    const kind = properties?.type?.const;
+    const here = typeof kind === "string" ? `${kind}:` : path;
+    if (typeof kind === "string") found.add(here);
+    for (const [key, value] of Object.entries(node)) {
+      if (key !== "properties") walk(value, here);
+      else
+        for (const [name, child] of Object.entries(value as object)) {
+          found.add(`${here} ${name}`);
+          walk(child, `${here} ${name}`);
+        }
+    }
+  };
+  walk(schema, "");
+  return found;
+}
+
+/** The types and fields that `next` has, `base` does not, and no entry after 1.0.0 names. */
+function unlisted(base: unknown, next: unknown): string[] {
+  const known = fieldsOf(base);
+  const listed = new Set(
+    FEATURES.filter(([version]) => compareSemver(version, "1.0.0") > 0).flatMap(([, features]) =>
+      features.map((feature) => {
+        const { owner, steps } = featurePath(feature);
+        return steps.at(-1)?.replace("[]", "") ?? `${owner}:`;
+      }),
+    ),
+  );
+  return [...fieldsOf(next)].filter((field) => {
+    if (known.has(field)) return false;
+    const space = field.lastIndexOf(" ");
+    if (space === -1) return !listed.has(field);
+    // What came with a new parent is covered by the entry of the parent.
+    const parent = field.slice(0, space);
+    return (parent === "" || known.has(parent)) && !listed.has(field.slice(space + 1));
+  });
+}
+
+describe("what schema v1 gained after 1.0.0", () => {
+  const frozen = JSON.parse(
+    readFileSync(new URL("../../../schema/v1.0.0.json", import.meta.url), "utf8"),
+  );
+
+  test("every new field and type has an entry", () => {
+    expect(unlisted(frozen, toJSONSchema())).toEqual([]);
+  });
+
+  test("one without an entry is noticed", () => {
+    const next = structuredClone(frozen);
+    next.properties.meta.properties.reviewer = { type: "string" };
+    next.$defs.gauge = { properties: { type: { const: "gauge" }, max: { type: "number" } } };
+    expect(unlisted(frozen, next)).toEqual([" meta reviewer", "gauge:"]);
   });
 });

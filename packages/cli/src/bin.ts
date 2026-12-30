@@ -8,6 +8,7 @@ import { formatResult, printable, printableJson } from "./text.ts";
 import { failure, validate, type FileResult } from "./validate.ts";
 
 const USAGE = `Usage: distill validate [options] <file...|->
+       distill --help | --version
 
 Validates Distill documents (JSON). "-" reads from standard input.
 
@@ -15,6 +16,8 @@ Options:
   --tolerant                   report what a newer schema may allow as warnings, not errors
   --json                       print the results as JSON
   --renderer-version <semver>  renderer to check "minRenderer" against (default: this CLI's version)
+  -h, --help                   print this help
+  -v, --version                print the version of this CLI
 
 Exit codes: 0 valid, 1 invalid, 2 usage error, unreadable file or unexpected error
 `;
@@ -52,6 +55,7 @@ function ownVersion(): string {
   return (JSON.parse(manifest) as { version: string }).version;
 }
 
+/** What to validate, or the text that `--help` or `--version` asks for. */
 function readArguments(args: string[]) {
   let parsed;
   try {
@@ -62,11 +66,16 @@ function readArguments(args: string[]) {
         tolerant: { type: "boolean", default: false },
         json: { type: "boolean", default: false },
         "renderer-version": { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+        version: { type: "boolean", short: "v", default: false },
       },
     });
   } catch (error) {
     throw new UsageError((error as Error).message);
   }
+
+  if (parsed.values.help) return { print: USAGE };
+  if (parsed.values.version) return { print: `${ownVersion()}\n` };
 
   const [command, ...files] = parsed.positionals;
   if (command === undefined) throw new UsageError("no command given");
@@ -100,7 +109,12 @@ async function validateFile(
 }
 
 async function main(args: string[]): Promise<number> {
-  const { files, json, options } = readArguments(args);
+  const request = readArguments(args);
+  if (request.print !== undefined) {
+    write(process.stdout, request.print);
+    return 0;
+  }
+  const { files, json, options } = request;
 
   const results: FileResult[] = [];
   let exitCode = 0;

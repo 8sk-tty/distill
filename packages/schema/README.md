@@ -97,14 +97,14 @@ v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書�
 
 v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。
 
-v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
+v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。
 
 v0.9 で文書の書き方は増えていない（`minRenderer` を上げる必要は無い）。
 
 - **厳格モードが狭くなる変更**: v0.9 から文書の大きさに上限がある。超えると寛容な検証では警告（超えた分を切るか代替表示）、厳格モードではエラー。0.8 の厳格モードを通っていた大きな文書は落ちることがある
 - 上限は `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` で変えられる（型は `DistillLimits`、既定は `DEFAULT_LIMITS`）。CLI は既定の上限で検証する。一覧と診断のコードは [`@8sk-tty/distill` の README](../react/README.md#大きさの上限limits)
 
-rc.2 の機能（`ref` の `paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0"` を書くことを勧める。`1.0.0-rc.x` はこの指定を満たさないので、rc の間は書かない。
+rc.2 の機能（`ref` の `paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0-rc.2"` を書くことを勧める（`1.0.0` もこの指定を満たす）。
 
 - `paging: "none"` の `ref` は全行を持つデータセットとして扱う。チャート・`repeat` で使え、insight の `claims` は、ほかのブロックが行を取ってきたときに、描かれている insight だけを Renderer が照合する（照合のための取得はしない）。`options` を省いたフィルタをこのデータセットだけに結びつけると `filter_binding_invalid`
 - `getInitialQueries` は、`paging` が `cursor` と `none` の `ref` には問い合わせを返さない
@@ -118,3 +118,7 @@ v0.7 の補足:
 ## 関連
 
 - 文書のフィールドの一覧: [`@8sk-tty/distill` の README](../react/README.md#文書のフィールド)
+
+## ライセンス
+
+[MIT](../../LICENSE)

@@ -1,7 +1,6 @@
 {
   "name": "@8sk-tty/distill-cli",
   "version": "1.0.0-rc.4",
-  "private": true,
   "description": "Command line tools for Distill documents.",
   "repository": {
     "type": "git",
@@ -17,6 +16,7 @@
     "json-schema",
     "validation"
   ],
+  "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -33,10 +33,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@8sk-tty/distill-schema": "workspace:*",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@8sk-tty/distill-schema": "workspace:*",
     "tsdown": "0.23.8"
   }
 }

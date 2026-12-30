@@ -23,11 +23,11 @@
 
 ## 決定事項
 - **パッケージ名**: `@8sk-tty/distill`（React）と `@8sk-tty/distill-schema`。どちらも個人スコープ。リポジトリは `8sk-tty/distill`。
-- **公開形態**: 社内向けのプライベートライブラリとして扱う。リポジトリは非公開、npm にも公開しない。公開のニーズが出たら改めて決める（2026-12-10）。OSS にする場合のライセンスは MIT。
+- **公開形態**: リポジトリは公開、ライセンスは MIT（1.0.0-rc.5 から）。npm にはまだ公開しない（2026-12-30）。
 - **1.0.0**: 司令塔は `1.0.0-rc` まで進め、利用者が最終確認して 1.0.0 にする（2026-12-10）。
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
-- **peerDependencies**: `react`、`react-dom`、`zod`（^4）。
+- **peerDependencies**: `react`、`react-dom`、`react-is`、`zod`（^4）。
 - **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と remark-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
 - **UI部品**: 自前で作る。shadcn は見た目の見本と CSS 変数名の参考にするだけで、コードは取り込まない。shadcn の変数を読むのは `theme="shadcn"` を指定したときだけ。
 - **フェーズ**:
