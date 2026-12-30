@@ -935,7 +935,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
       @tailwind utilities;
       ```
 
-    - `h3 { color: … }` や `table { border: … }` のように要素を直接指定した規則は、Distill の見出しや表にも当たる。Distill が指定していない値はレイヤーに入れても残るので、`h3:not(.ds-root *) { … }` のように Distill の中を外す
+    - `h3 { color: … }` や `table { border: … }` のように要素を直接指定した規則は、Distill の見出しや表にも当たる。Distill が指定していない値はレイヤーに入れても残るので、`h3:where(:not(.ds-root *)) { … }` のように Distill の中を外す（`:where()` で包まないと優先度が上がり、アプリの見出しに付けたクラスの指定に勝ってしまう）
 
 ## 互換性の約束
 

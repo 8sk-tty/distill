@@ -189,6 +189,11 @@ async function openReference(page: Page, pg: Pg): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** The suffix 既知の制約 26 tells a host to add to its element selectors, read from the README so that the two cannot differ. */
+const SKIP_DISTILL = /`h3(:[^`{]+) \{ … \}`/.exec(
+  readFileSync(join(REPO_ROOT, "packages/react/README.md"), "utf8"),
+)?.[1];
+
 /** The host's CSS after the change 既知の制約 26 asks for: the v3 reset in its own layer, or element selectors that skip Distill. */
 function fixedHostCss(host: Host, css: string): string {
   if (host === "tw3") {
@@ -202,10 +207,24 @@ function fixedHostCss(host: Host, css: string): string {
     expect(out).toMatch(/@layer host \{[\s\S]*border-width: 0/);
     return out;
   }
-  const out = css.replace(/^(h3|table) \{/gm, "$1:not(.ds-root *) {");
-  expect(out.match(/:not\(\.ds-root \*\)/g)).toHaveLength(2);
+  expect(SKIP_DISTILL).toContain(".ds-root *");
+  const out = css.replace(/^(h3|table) \{/gm, `$1${SKIP_DISTILL} {`);
+  expect(out.split(`${SKIP_DISTILL} {`)).toHaveLength(3);
   return out;
 }
+
+test("既知の制約 26: the element selector still loses to the host's own classes, and skips Distill", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<style>.title { color: rgb(0, 0, 255) } h3${SKIP_DISTILL} { color: rgb(255, 0, 0) }</style>
+    <h3>host</h3><h3 class="title">host title</h3><div class="ds-root"><h3>distill</h3></div>`,
+  );
+  const colors = await page
+    .locator("h3")
+    .evaluateAll((all) => all.map((el) => getComputedStyle(el).color));
+  expect(colors).toEqual(["rgb(255, 0, 0)", "rgb(0, 0, 255)", "rgb(0, 0, 0)"]);
+});
 
 const DISTILL = { tree: ["[data-distill-root]"] };
 const CHROME = { self: ["html", "body", ".host-header"], tree: ["[data-host=chrome]"] };
