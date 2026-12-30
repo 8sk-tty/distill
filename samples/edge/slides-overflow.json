@@ -1,5 +1,6 @@
 {
   "version": "1",
+  "minRenderer": "0.6.0",
   "meta": {
     "title": "スライドの欠け",
     "locale": "ja",
