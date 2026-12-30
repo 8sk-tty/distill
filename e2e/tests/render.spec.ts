@@ -54,9 +54,13 @@ async function open(page: Page, sample: string, mode: string, width: number) {
   await page.goto(manifestSampleUrl(sample, { mode, width }));
 }
 
-/** Chart settle: the root is ready (blocks registered and settled), then two animation frames. */
+/**
+ * Chart settle: the root is ready (blocks registered and settled), then two animation frames. The wait is longer than
+ * the library's own limit (`readyTimeout`, 10 s by default), after which it reports the unfinished blocks as errors:
+ * a slow machine is not a failure before that, and a chart that never finishes still fails `data-distill-errors`.
+ */
 async function waitSettled(page: Page) {
-  await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
+  await expect(root(page)).toHaveAttribute("data-distill-ready", "true", { timeout: 15_000 });
   await frames(page);
 }
 
