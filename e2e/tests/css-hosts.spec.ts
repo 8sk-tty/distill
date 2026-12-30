@@ -285,8 +285,6 @@ function builtProperties(): Map<
  *
  *   D1  tw4, Distill first, no @layer statement: `distill` is the lowest layer, so the host's preflight (layer base) overrides
  *       Distill's ds: utilities (padding, borders, font-weight on button/li/section/h3/select/td/th).
- *   D2  tw4 (any order, also with the ADR @layer statement): the host's preflight reaches into Distill because Distill ships
- *       none: `svg { vertical-align: middle }`, `option` / `button[role=tab]` padding.
  *   D3  tw3: its UNLAYERED preflight (`*{border:0 solid}`, `button,select{padding:0}`, `h1-h6{font-weight:inherit}`) beats every
  *       Distill rule in @layer, in either order and with the @layer statement.
  *   D4  plain: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) beat Distill's layered rules
@@ -299,17 +297,12 @@ function builtProperties(): Map<
  */
 const D_TW4_LAYER_ORDER =
   "D1: Tailwind v4 host, Distill first, no @layer statement: `distill` is the lowest layer, so the host's preflight (layer base) overrides Distill's ds: utilities (padding, borders, font-weight on button/li/section/h3/select/td/th)";
-const D_PREFLIGHT_LEAK =
-  "D2: the host's preflight reaches into Distill because Distill ships none: `svg { vertical-align: middle }` (tw4), `option`/`button[role=tab]` padding (tw4)";
 const D_TW3_UNLAYERED =
   "D3: Tailwind v3 host: its UNLAYERED preflight (`*{border:0 solid}`, `button,select{padding:0}`, `h1-h6{font-weight:inherit}`) beats every Distill rule in @layer, in either order and with the @layer statement";
 const D_PLAIN_ELEMENT_SELECTORS =
   "D4: plain host: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) beat Distill's layered rules in either order";
 const A_DEFECTS: Record<string, string> = {
   "tw4/before/none": D_TW4_LAYER_ORDER,
-  "tw4/before/adr": D_PREFLIGHT_LEAK,
-  "tw4/after/none": D_PREFLIGHT_LEAK,
-  "tw4/after/adr": D_PREFLIGHT_LEAK,
   "tw3/before/none": D_TW3_UNLAYERED,
   "tw3/before/adr": D_TW3_UNLAYERED,
   "tw3/after/none": D_TW3_UNLAYERED,

@@ -31,7 +31,14 @@ const PRINTED: CSSProperties = {
 
 function Svg({ width, children }: { width: number; children: ReactElement | ReactElement[] }) {
   return (
-    <svg aria-hidden="true" focusable="false" width={width} height={12} style={PRINTED}>
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={width}
+      height={12}
+      className="ds:align-baseline"
+      style={PRINTED}
+    >
       {children}
     </svg>
   );

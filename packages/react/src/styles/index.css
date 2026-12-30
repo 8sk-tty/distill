@@ -22,6 +22,31 @@
     --tw-border-style: solid;
   }
 
+  /* A host's own reset (Tailwind v4's preflight, say) sets these on every element of the page. Distill ships no
+     reset and is drawn with the browser's values, so it keeps them, on its own elements only. Text elements that
+     rely on the browser's margins or size do the same with a utility of their own (`ds:[margin:revert]`). */
+  .ds-root :is(svg, img)[class*="ds:"],
+  .ds-root [data-distill-chart-plot] svg {
+    vertical-align: revert;
+  }
+  .ds-root button[class*="ds:"] {
+    padding-block: revert;
+    appearance: revert;
+  }
+  .ds-root select[class*="ds:"] option {
+    padding: revert;
+  }
+  .ds-root input[class*="ds:"]::placeholder {
+    color: revert;
+    opacity: revert;
+  }
+  /* Never seen (`opacity: 0`), but then nothing of it depends on the host either. */
+  .ds-root input[data-distill-chart-trace] {
+    background-color: revert;
+    color: revert;
+    font: revert;
+  }
+
   /* Axis and value labels line up like the other numbers (docs/design/v1/m8.md 3.3). */
   .ds-root [data-distill-chart-plot] svg text {
     font-variant-numeric: tabular-nums;

@@ -56,13 +56,15 @@ function Cover({
   const shown = rows.filter(([, value]) => value);
   return (
     <div data-distill-cover={page} className="ds:break-after-page ds:pt-48">
-      <h1 className="ds:text-3xl ds:font-semibold ds:break-words">{meta.title}</h1>
+      <h1 className="ds:[margin:revert] ds:text-3xl ds:font-semibold ds:break-words">
+        {meta.title}
+      </h1>
       {shown.length > 0 && (
-        <dl className="ds:mt-12 ds:grid ds:grid-cols-[auto_1fr] ds:gap-x-8 ds:gap-y-3 ds:text-sm">
+        <dl className="ds:mt-12 ds:[margin-block-end:revert] ds:grid ds:grid-cols-[auto_1fr] ds:gap-x-8 ds:gap-y-3 ds:text-sm">
           {shown.map(([label, value]) => (
             <div key={label} className="ds:contents">
               <dt className="ds:text-muted-fg">{label}</dt>
-              <dd className="ds:break-words">{value}</dd>
+              <dd className="ds:[margin:revert] ds:break-words">{value}</dd>
             </div>
           ))}
         </dl>

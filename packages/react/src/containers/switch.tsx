@@ -66,7 +66,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   if (ctx.mode === "slides" && ctx.target === "print") {
     // Nothing to operate on paper: the slide names the candidate it shows.
     top = (
-      <p className="ds:text-sm">
+      <p className="ds:[margin:revert] ds:text-sm">
         {currentCandidateText(env.messages.currentCandidate, selected.label)}
       </p>
     );
@@ -85,7 +85,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
     top = plan.top === "tabs" ? <Tabs {...choice} id={choiceBase} /> : <Select {...choice} />;
   } else if (plan.top === "current") {
     top = (
-      <p className="ds:text-sm">
+      <p className="ds:[margin:revert] ds:text-sm">
         {currentCandidateText(env.messages.currentCandidate, selected.label)}
       </p>
     );
@@ -117,7 +117,10 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
         >
           {heading ? (
             // `styles/print/base.css` keeps this heading with what follows it.
-            <Heading {...{ [ATTR.candidateHeading]: "" }} className="ds:font-semibold">
+            <Heading
+              {...{ [ATTR.candidateHeading]: "" }}
+              className="ds:[margin:revert] ds:[font-size:revert] ds:font-semibold"
+            >
               {candidate.label}
             </Heading>
           ) : null}
