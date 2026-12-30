@@ -38,7 +38,17 @@ export function bulkDatasets(store: DataStore, requests: readonly DataRequest[])
       consumers.forEach(({ consumer }, i) => consumer.setPurpose(next[i]!));
     },
     subscribe(listener: () => void): () => void {
-      const offs = consumers.map(({ consumer }) => consumer.subscribe(listener));
+      // One function for every table: the store calls it once per change, however many tables the
+      // change touches. Registering a table can also report a change; those wait for the last one.
+      let subscribing = true;
+      let missed = false;
+      const changed = () => {
+        if (subscribing) missed = true;
+        else listener();
+      };
+      const offs = consumers.map(({ consumer }) => consumer.subscribe(changed));
+      subscribing = false;
+      if (missed) listener();
       return () => {
         for (const off of offs) off();
       };

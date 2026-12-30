@@ -64,11 +64,12 @@ const toldToSlots = <B extends { id: string }>(
 /** What the reader is told in place of a block that is over a limit of the document. */
 const LIMIT_MESSAGES: ReadonlyMap<
   string,
-  "chartLimit" | "chartTooManySeries" | "tableLimit" | "repeatLimit"
+  "chartLimit" | "chartTooManySeries" | "tableLimit" | "markdownTableLimit" | "repeatLimit"
 > = new Map([
   ["charts_limit_exceeded", "chartLimit"],
   ["chart_series_limit_exceeded", "chartTooManySeries"],
   ["table_cells_limit_exceeded", "tableLimit"],
+  ["markdown_cells_limit_exceeded", "markdownTableLimit"],
   ["replicas_limit_exceeded", "repeatLimit"],
 ] as const);
 

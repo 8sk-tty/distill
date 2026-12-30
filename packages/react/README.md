@@ -860,6 +860,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
 | `maxTotalReplicas` | 2,000 | 文書のすべての `repeat` が作る複製の合計 | 残りの数まで `max` を下げる。残りが無ければ `repeat` を代替表示 | `replicas_limit_exceeded` |
 | `maxTableCells` | 125,000 | 文書のすべての表が描きうるセルの合計（画面は 1 つの表につき先頭 200 行まで、印刷は `print.maxRows` まで） | 印刷する行を減らす。画面の分も入らない表は代替表示 | `table_cells_limit_exceeded` |
+| `maxMarkdownTableCells` | 100,000 | markdown の文章（markdown・callout・insight）が描く表のセルの合計（見出しの行を含む）。参照リンクが繰り返すアドレスは、100 文字を 1 セルと数える。insight の `highlights`・`concerns` の中の表は文字だけで表示するが、同じように数える | 超えるブロックを代替表示。後ろの、残りに収まるブロックは描く | `markdown_cells_limit_exceeded` |
 | `maxSeriesPerChart` | 500 | 1 つのチャートの系列 | そのチャートを代替表示 | `chart_series_limit_exceeded` |
 | `maxSlides` | 1,000 | スライド（画面と印刷で同じ） | 先頭から上限までを出し、知らせを付ける | `slides_limit_exceeded` |
 
@@ -867,7 +868,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 - 診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
 - 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
 - 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい
-- 複製・表のセル・スライドは文書全体の合計にも上限がある。それでも、300 個のチャートがすべて 10,000 点、のような組み合わせの速さは保証しない
+- 複製・表のセル・markdown の表のセル・スライドは文書全体の合計にも上限がある。それでも、300 個のチャートがすべて 10,000 点、のような組み合わせの速さは保証しない
 - `paging` が `page` か `cursor` の `ref` のデータセットは 1 ページずつ取るので、行の上限は当てない。`paging: "none"` の行には、`url` と同じ上限を当てる
 - 条件（`when`・`transform.filter`・フィルタの既定値）の中の文字列が長すぎると、その条件をまとめて外す。`when` なら常に表示になる
 - フィルタや条件を捨てると、絞り込む前のデータが出る。見せてはいけない行を隠す目的でフィルタを使わない（[安全](#安全)）

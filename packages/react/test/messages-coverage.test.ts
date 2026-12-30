@@ -123,6 +123,7 @@ const M9_KEYS = [
 const M10_KEYS = [
   "chartTooManySeries",
   "tableLimit",
+  "markdownTableLimit",
   "repeatLimit",
   "slidesTruncated",
   "omittedItems",

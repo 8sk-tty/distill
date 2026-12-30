@@ -22,14 +22,16 @@ export function filterScope(block: Block): { dataset: string; exclude?: string }
  * The filters the block's rows are filtered by. A chart is not filtered by its own `crossFilter`.
  * A `repeat` has no rows of its own: ask with `replicaBlock(repeat)` (repeat.ts), so a
  * cross-filter's source is the whole repeat, and give the `replica`, whose filter comes last.
+ * `resolve` is for a caller that keeps the resolved lists.
  */
 export function blockFilters(
   block: Block,
   source: FilterSource,
   replica?: RepeatReplica,
+  resolve: typeof resolveDatasetFilters = resolveDatasetFilters,
 ): ResolvedFilter[] {
   const scope = filterScope(block);
   if (!scope) return [];
-  const filters = resolveDatasetFilters(scope.dataset, source, scope.exclude);
+  const filters = resolve(scope.dataset, source, scope.exclude);
   return replica?.filter ? [...filters, replica.filter] : filters;
 }

@@ -40,9 +40,10 @@ function summary(values: unknown, { input = raw(), lang = "en" as "en" | "ja" } 
   );
 }
 
-/** The text a reader sees: tags removed (a tag boundary is a space), entities decoded. */
+/** The text a reader sees: tags removed (a boundary is a space, `<bdi>` is none), entities decoded. */
 const text = (html: string) =>
   html
+    .replace(/<\/?bdi>/g, "")
     .replace(/<[^>]*>/g, " ")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -156,7 +157,22 @@ describe("applied-filter summary", () => {
     const input = raw((doc) => {
       doc.filters.find((f) => f.id === "channel")!.label = " Sales channel ";
     });
-    expect(summary({ channel: "Retail" }, { input })).toContain(" Sales channel : Retail");
+    expect(summary({ channel: "Retail" }, { input })).toContain("<bdi> Sales channel </bdi>: ");
+  });
+
+  test("each label and value keeps its own direction, the marks between them do not", () => {
+    const input = raw((doc) => {
+      doc.filters.find((f) => f.id === "region")!.label = "المنطقة";
+    });
+    const values = { region: ["North", "South"], channel: "Retail", q: "Premium" };
+    expect(summary(values, { input })).toContain(
+      "<bdi>المنطقة</bdi>: <bdi>North</bdi> / <bdi>South</bdi>, " +
+        "<bdi>Channel</bdi>: <bdi>Retail</bdi>, " +
+        "<bdi>Search</bdi>: contains “<bdi>Premium</bdi>”",
+    );
+    expect(summary({ period: { from: "2025-04-01", to: "2026-03-31" } })).toContain(
+      ": <bdi>Apr 1, 2025</bdi> to <bdi>Mar 31, 2026</bdi>",
+    );
   });
 
   test("labels and values are text, never HTML", () => {
@@ -178,6 +194,12 @@ describe("applied-filter summary", () => {
     );
   });
 
+  test("a selection of any length is listed", () => {
+    const values = Array.from({ length: 600_000 }, (_, i) => `v${i}`);
+    const html = summary({ region: values });
+    expect(html).toContain("v599999");
+  });
+
   test("a long unbroken value may wrap anywhere", () => {
     expect(summary({ q: "x".repeat(200) })).toContain("ds:wrap-anywhere");
   });
@@ -193,14 +215,14 @@ describe("applied-filter summary in the renderer", () => {
     const at = out.indexOf("Filters applied");
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(out.indexOf("data-distill-block"));
-    expect(out).toContain("From Apr 1, 2025");
+    expect(text(out)).toContain("From Apr 1, 2025");
     expect(out).not.toContain('aria-label="Filters"');
   });
 
   test("report mode follows state.filters", () => {
     const retail = render({ mode: "report", state: state({ channel: "Retail" }) });
-    expect(retail).toContain("Channel: Retail");
-    expect(retail).not.toContain("Year: 2026");
+    expect(text(retail)).toContain("Channel: Retail");
+    expect(text(retail)).not.toContain("Year: 2026");
     expect(render({ mode: "report", state: state({}) })).not.toContain("Filters applied");
   });
 

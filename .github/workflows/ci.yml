@@ -75,10 +75,11 @@ jobs:
           python3 examples/batch-python/build.py
 
   e2e:
-    # 2 コアのランナーでは 1 worker になり全体で約 18 分かかるので、4 ジョブに分けて同時に回す
+    # 1 ジョブでは 1 時間を超えるので、4 ジョブに分けて同時に回す（ランナーは 2 worker。1 ジョブのテストは 13〜20 分以上）。
+    # ジョブの制限時間は、ブラウザの準備（apt）に 20 分近くかかった実績と、下のテストの制限時間を足した長さにする
     name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -94,8 +95,9 @@ jobs:
       # example-next と CSS ホストは dist を読むので先にビルドする
       - run: pnpm build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps chromium
-      # 基準画像（E2E_BASELINES）は darwin 用しか無いので CI では回さない。性能（E2E_PERF）も回さない
-      - run: pnpm --filter distill-e2e exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
+      # 基準画像（E2E_BASELINES）は darwin 用しか無いので CI では回さない。性能（E2E_PERF）も回さない。
+      # 時間切れは Playwright に判定させる（ジョブごと打ち切ると、失敗の一覧も成果物も残らない）
+      - run: pnpm --filter distill-e2e exec playwright test --project=chromium --shard=${{ matrix.shard }}/4 --global-timeout=2100000
         env:
           E2E_HOSTS: "1"
           E2E_NEXT: "1"
@@ -110,10 +112,9 @@ jobs:
 
   e2e-xb:
     # Firefox / WebKit で `@cross-browser` を付けた spec だけを回す（M3 SP-0）。必須チェックには入れない。
-    # Firefox はローカルの sandbox で起動できず未検証なので、最初の本番の実行は L0 の PR になる
     name: e2e-xb
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -122,9 +123,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # playground は dev サーバーの predev が CSS を作り、JS はソースを読むので、pnpm build は要らない
+      # playground は dev サーバーの predev が CSS を作り、JS はソースを読む。spec は Node から react のソースを import し、
+      # それが schema パッケージの dist を読むので、schema だけ先にビルドする
+      - run: pnpm --filter @8sk-tty/distill-schema build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps firefox webkit
-      - run: pnpm --filter distill-e2e test:xb
+      - run: pnpm --filter distill-e2e test:xb --global-timeout=2100000
       - if: failure()
         uses: actions/upload-artifact@v6
         with:

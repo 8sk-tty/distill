@@ -403,12 +403,21 @@ test.describe("touch", () => {
     await open(page, doc(500));
     const r = (await cellOf(page, LONG_JA).boundingBox())!;
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.synthesizeScrollGesture", {
-      x: r.x + 20,
-      y: r.y + r.height / 2,
-      yDistance: -100,
-      gestureSourceType: "touch",
-    });
+    // Point by point: on Linux, `Input.synthesizeScrollGesture` sends no move between touch and lift.
+    const swipe = async (distance: number) => {
+      const at = (dy: number) => [{ x: r.x + 20, y: r.y + r.height / 2 - dy }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+      for (let dy = 10; dy <= distance; dy += 10)
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(dy) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    // The same touch without a move is a tap and opens the box, so the swipe could have opened it too.
+    // First, because a tap while the list still glides after a swipe only stops it.
+    await swipe(0);
+    await expect(box(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(box(page)).toHaveCount(0);
+    await swipe(80);
     await expect
       .poll(() => page.locator(SCROLLER).evaluate((el) => el.scrollTop))
       .toBeGreaterThan(0);

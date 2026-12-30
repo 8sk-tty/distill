@@ -754,6 +754,7 @@
         "\"insight_items_limit_exceeded\"",
         "\"insight_ref_not_found\"",
         "\"locale_invalid\"",
+        "\"markdown_cells_limit_exceeded\"",
         "\"period_invalid\"",
         "\"renderer_too_old\"",
         "\"repeat_invalid\"",
@@ -923,6 +924,10 @@
           "type": "number"
         },
         "maxTableCells": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxMarkdownTableCells": {
           "optional": false,
           "type": "number"
         },
@@ -2100,6 +2105,7 @@
     "loading",
     "loadingBlock",
     "markReviewed",
+    "markdownTableLimit",
     "missingResolver",
     "omittedItems",
     "omittedRows",
@@ -2353,7 +2359,7 @@
     },
     "format (not markdown): places": {
       "places": {
-        "markdown": 5
+        "markdown": 6
       }
     },
     "series axis: places": {

@@ -392,8 +392,9 @@ class Consumer implements DatasetConsumer {
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
     this.orderBy = joinEffectiveSort(request.sortPrefix, this.sort);
+    // Before the copy: the key of a filter is kept by its object, which the blocks share.
+    this.filterKey = filtersKey(request.filters);
     this.filters = structuredClone(request.filters);
-    this.filterKey = filtersKey(this.filters);
     this.transform =
       request.transform === undefined ? undefined : structuredClone(request.transform);
     this.transformKey = transformKey(this.transform);
@@ -420,9 +421,17 @@ class Consumer implements DatasetConsumer {
     };
   }
 
-  emit(): void {
+  /**
+   * `called`: the functions this change has already called. One function can listen to many
+   * consumers (./bulk.ts), and it reads all of them each time.
+   */
+  emit(called: Set<() => void>): void {
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
-    for (const token of [...this.listeners]) token.fn();
+    for (const { fn } of [...this.listeners]) {
+      if (called.has(fn)) continue;
+      called.add(fn);
+      fn();
+    }
   }
 
   setPurpose(purpose: Purpose): void {
@@ -617,8 +626,9 @@ class Store implements DataStore {
     if (locale === this.locale) return;
     this.locale = locale;
     this.inlineSorted.clear();
+    const called = new Set<() => void>();
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
-    for (const c of [...this.inlineConsumers, ...this.urlConsumers]) c.emit();
+    for (const c of [...this.inlineConsumers, ...this.urlConsumers]) c.emit(called);
   }
 
   residentPages(sourceKey?: string): number {
@@ -944,8 +954,9 @@ class Store implements DataStore {
 
   private emitUrl(datasetKey: string, entry: UrlFetch): void {
     entry.version = ++this.clock;
+    const called = new Set<() => void>();
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
-    for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit();
+    for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit(called);
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: a listener can unsubscribe while it is called
     for (const token of [...this.fetchedListeners]) token.fn();
   }
@@ -1860,8 +1871,9 @@ class Store implements DataStore {
   }
 
   private notify(g: Group): void {
+    const called = new Set<() => void>();
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
-    for (const c of [...g.consumers]) if (c.attached) c.emit();
+    for (const c of [...g.consumers]) if (c.attached) c.emit(called);
   }
 
   private evict(g: Group): void {

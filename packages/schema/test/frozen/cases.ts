@@ -121,6 +121,10 @@ export const CASES: Record<string, Case> = {
     document: doc([table()]),
     options: { limits: { maxTableCells: 1 } },
   },
+  "too many markdown table cells": {
+    document: doc([{ id: "m", type: "markdown", props: { content: "|a|b|\n|-|-|\n|1|2|" } }]),
+    options: { limits: { maxMarkdownTableCells: 1 } },
+  },
   "text too long": { document: doc([table()]), options: { limits: { maxStringLength: 4 } } },
   "nested too deep": {
     document: doc([

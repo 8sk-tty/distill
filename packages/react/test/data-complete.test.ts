@@ -111,6 +111,47 @@ describe("bulkDatasets", () => {
     expect(states[0]?.status).toBe("error");
   });
 
+  test("one change calls the listener once, and subscribing calls it at most once", async () => {
+    const h = harness({ total: 120 });
+    const requests = Array.from({ length: 50 }, (_, i) => complete({ blockId: `b${i}` }));
+    const bulk = bulkDatasets(h.store, requests);
+    let calls = 0;
+    let settledAt = -1;
+    const off = bulk.subscribe(() => {
+      calls++;
+      if (settledAt < 0 && bulk.getSnapshot().settled) settledAt = calls;
+    });
+    expect(calls).toBeLessThanOrEqual(1);
+    await resolveAll(h);
+    expect(h.fake.calls).toHaveLength(1);
+    expect(bulk.getSnapshot().settled).toBe(true);
+    // The last call sees every table: nothing is missed by calling once.
+    expect(settledAt).toBeGreaterThan(0);
+    expect(calls).toBeLessThan(10);
+    off();
+  });
+
+  test("a change after the last table is unsubscribed calls nothing", async () => {
+    const h = harness({ total: 120 });
+    const bulk = bulkDatasets(h.store, [complete(), complete({ blockId: "b2" })]);
+    let calls = 0;
+    bulk.subscribe(() => calls++)();
+    const before = calls;
+    await resolveAll(h);
+    expect(calls).toBe(before);
+  });
+
+  test("two bulk fetches of the same tables are both told", async () => {
+    const h = harness({ total: 120 });
+    const seen = [0, 0];
+    const bulks = seen.map(() => bulkDatasets(h.store, [complete(), complete({ blockId: "b2" })]));
+    bulks.forEach((bulk, i) => bulk.subscribe(() => seen[i]!++));
+    const before = [...seen];
+    await resolveAll(h);
+    expect(seen.every((n, i) => n > before[i]!)).toBe(true);
+    expect(bulks.every((bulk) => bulk.getSnapshot().settled)).toBe(true);
+  });
+
   test("no tables: settled at once", () => {
     const h = harness();
     expect(bulkDatasets(h.store, []).getSnapshot()).toEqual({ settled: true, states: [] });

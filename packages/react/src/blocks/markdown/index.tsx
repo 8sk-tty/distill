@@ -1,6 +1,7 @@
 import { type ComponentProps, type JSX, useContext, useEffect, useMemo, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MARKDOWN_MAX_CODE_POINTS } from "@8sk-tty/distill-schema/internal";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
@@ -8,7 +9,7 @@ import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
 import { BlockSourceContext, SettledEmpty } from "../../ui/block-slots.tsx";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
-import { MARKDOWN_MAX_CODE_POINTS, remarkTreeLimits, tooHeavyToParse } from "./limits.ts";
+import { remarkTreeLimits, tooHeavyToParse } from "./limits.ts";
 
 interface MarkdownProps {
   content: string;

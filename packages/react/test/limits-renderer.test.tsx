@@ -418,6 +418,7 @@ describe("what the parser cut", () => {
     ["charts_limit_exceeded", "chartLimit"],
     ["chart_series_limit_exceeded", "chartTooManySeries"],
     ["table_cells_limit_exceeded", "tableLimit"],
+    ["markdown_cells_limit_exceeded", "markdownTableLimit"],
     ["replicas_limit_exceeded", "repeatLimit"],
   ] as const)("a block that fell back for %s says so", async (reason, message) => {
     const restore = parsedAs((d) => ({

@@ -18,6 +18,7 @@ const TOTALS = new Set<DiagnosticCode>([
   "replicas_limit_exceeded",
   "chart_series_limit_exceeded",
   "table_cells_limit_exceeded",
+  "markdown_cells_limit_exceeded",
 ]);
 
 function parse(input: unknown, options: ParseOptions = {}) {
@@ -363,6 +364,102 @@ describe("maxTableCells", () => {
   });
 });
 
+describe("maxMarkdownTableCells", () => {
+  /** A markdown table of `rows` rows and `columns` columns: the header makes one row more. */
+  const cells = (rows: number, columns: number) =>
+    [`|${"a|".repeat(columns)}`, `|${"-|".repeat(columns)}`, ...Array(rows).fill("|a")].join("\n");
+  const six = cells(2, 2);
+  const markdown = (id: string, content = six): Json => ({
+    id,
+    type: "markdown",
+    props: { content },
+  });
+  const callout = (id: string, extra: Json = {}): Json => ({
+    id,
+    type: "callout",
+    props: { tone: "info", body: six, ...extra },
+  });
+  const insight = (id: string, extra: Json): Json => ({
+    id,
+    type: "insight",
+    props: { summary: "s", format: "markdown", ...extra },
+  });
+  const code = "markdown_cells_limit_exceeded";
+  const at = (most: number) => ({ maxMarkdownTableCells: most });
+
+  test("texts exactly at the limit are drawn, and the block that crosses it falls back", () => {
+    const input = doc({}, [markdown("a"), markdown("b"), markdown("c", "text")]);
+    expect(limited(input, at(12)).diagnostics).toEqual([]);
+    const r = limited(input, at(11));
+    expect(r.diagnostics.map((d) => [d.code, d.severity, d.path, d.blockId])).toEqual([
+      [code, "warning", ["root", "children", 1], "b"],
+    ]);
+    expect([0, 1, 2].map((i) => child(r, i).status)).toEqual(["ok", "invalid", "ok"]);
+    expect(child(r, 1).reason).toBe(code);
+  });
+
+  test("a block that fell back is not counted: a smaller one after it still fits", () => {
+    const r = limited(doc({}, [markdown("a", cells(9, 2)), markdown("b")]), at(6));
+    expect([0, 1].map((i) => child(r, i).status)).toEqual(["invalid", "ok"]);
+  });
+
+  test("strict mode reports an error", () => {
+    const strict = parse(doc({}, [markdown("a")]), { limits: at(5), strict: true });
+    expect(strict.diagnostics.map((d) => [d.code, d.severity])).toEqual([[code, "error"]]);
+  });
+
+  test("a callout and an insight count only when their format is markdown", () => {
+    const items = [{ text: six }];
+    const drawn = [
+      callout("a", { format: "markdown" }),
+      insight("a", { summary: six }),
+      insight("a", { highlights: items }),
+      insight("a", { concerns: items }),
+    ];
+    for (const block of drawn) {
+      expect(codes(limited(doc({}, [block]), at(5)).diagnostics)).toEqual([code]);
+      expect(limited(doc({}, [block]), at(6)).diagnostics).toEqual([]);
+      const { format: _, ...props } = block.props;
+      for (const plain of [props, { ...props, format: "text" }])
+        expect(limited(doc({}, [{ ...block, props: plain }]), at(1)).diagnostics).toEqual([]);
+    }
+  });
+
+  test("the texts of one insight add up, without the items that are not drawn", () => {
+    const items = [{ text: six }, { text: six }];
+    const input = doc({}, [insight("a", { summary: six, highlights: items, concerns: items })]);
+    expect(limited(input, at(30)).diagnostics).toEqual([]);
+    expect(codes(limited(input, at(29)).diagnostics)).toEqual([code]);
+    const fewer = (most: number) => limited(input, { ...at(most), maxInsightItems: 1 });
+    expect(codes(fewer(18).diagnostics)).not.toContain(code);
+    expect(codes(fewer(17).diagnostics)).toContain(code);
+  });
+
+  test("the blocks of a section count one by one", () => {
+    const section = {
+      id: "s",
+      type: "section",
+      title: "s",
+      props: {},
+      children: [markdown("a"), markdown("b")],
+    };
+    const r = limited(doc({}, [section]), at(6));
+    expect(r.diagnostics.map((d) => d.path)).toEqual([["root", "children", 0, "children", 1]]);
+  });
+
+  test("by default ten texts at the limit of one text are drawn", () => {
+    const full = cells(999, 10);
+    const texts = (count: number) =>
+      doc(
+        {},
+        Array.from({ length: count }, (_, i) => markdown(`m${i}`, full)),
+      );
+    expect(parse(texts(10)).diagnostics).toEqual([]);
+    expect(codes(parse(texts(11)).diagnostics)).toEqual([code]);
+    expect(limited(texts(11), at(110_000)).diagnostics).toEqual([]);
+  });
+});
+
 describe("filter bindings", () => {
   const filter = (bindings: Json[]) =>
     doc({ d: inline(3) }, [table("a")], {
@@ -391,17 +488,29 @@ describe("filter bindings", () => {
 });
 
 describe("several totals at once", () => {
-  // 3 series on one chart, 4 replicas, and two tables of 2 columns × (header + 200 rows).
+  // 3 series on one chart, 4 replicas, two tables of 2 columns × (header + 200 rows), and a text
+  // that draws 2 cells.
   const input = doc({ d: inline(3), r: ref }, [
     chart("c", 3),
     repeat("a", table("t"), { values: ["r0", "r1"] }),
     repeat("b", table("t"), { values: ["r0", "r2"] }),
     table("x", { dataset: "r" }),
     table("y", { dataset: "r" }),
+    { id: "m", type: "markdown", props: { content: "|a|b|\n|-|-|" } },
   ]);
   // The two repeats draw 4 cells a replica and each ref table 402 on screen.
-  const at = { maxSeriesPerChart: 3, maxTotalReplicas: 4, maxTableCells: 2 * 8 + 2 * 1002 };
-  const over = { maxSeriesPerChart: 2, maxTotalReplicas: 3, maxTableCells: 420 };
+  const at = {
+    maxSeriesPerChart: 3,
+    maxTotalReplicas: 4,
+    maxTableCells: 2 * 8 + 2 * 1002,
+    maxMarkdownTableCells: 2,
+  };
+  const over = {
+    maxSeriesPerChart: 2,
+    maxTotalReplicas: 3,
+    maxTableCells: 420,
+    maxMarkdownTableCells: 1,
+  };
 
   test("a document exactly at every limit says nothing", () => {
     expect(parse(input, { limits: at, strict: true }).diagnostics).toEqual([]);

@@ -70,7 +70,7 @@ export {
   type CheckedFilter,
   type FilterStateDiagnostic,
 } from "./filter-state.ts";
-export { filtersKey, queryKey } from "./filters-key.ts";
+export { filterKey, filtersKey, queryKey } from "./filters-key.ts";
 export {
   completePageSize,
   DEFAULT_PRINT_MAX_ROWS,
@@ -87,6 +87,7 @@ export {
   type RowCut,
   type Truncation,
 } from "./limits.ts";
+export { MARKDOWN_MAX_CODE_POINTS, markdownCells, MAX_CELLS_PER_TEXT } from "./markdown-cells.ts";
 export { MAX_COUNTED, parseForQueries, type ParsedDocument } from "./parse.ts";
 export type { RepeatBlock } from "./blocks/schemas.ts";
 export { holdsAllRows, type Dataset } from "./dataset.ts";
