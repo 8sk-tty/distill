@@ -2,7 +2,7 @@
 
 # `image` ブロック
 
-画像のブロック。`src` は `data:image/(png|jpeg|webp|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。
+画像のブロック。`src` は `data:image/(png|jpeg|webp|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。（v0.3 から）
 
 下の表のほかに、[ブロックの共通フィールド](../blocks.md) を書ける。
 

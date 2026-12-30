@@ -79,7 +79,7 @@ const layout = (at: string): Texts => {
       medium: "枠の幅が中くらいのとき（640px 以上 1024px 未満）の上書き",
       dashboard: "dashboard モードでの上書き",
       report: "report モードでの上書き",
-      slides: "slides モードでの上書き（予約。まだ使わない）",
+      slides: "slides モードでの上書き",
     }),
     ...override("narrow"),
     ...override("medium"),
@@ -88,7 +88,7 @@ const layout = (at: string): Texts => {
     ...override("slides"),
     ...fields(`${at}/properties/narrow`, { hidden: "`true` で、狭いときは表示しない" }),
     ...fields(`${at}/properties/medium`, { hidden: "`true` で、中くらいの幅では表示しない" }),
-    ...fields(`${at}/properties/slides`, { template: "スライドのひな形（予約）" }),
+    ...fields(`${at}/properties/slides`, { template: "スライドのひな形" }),
   };
 };
 
@@ -144,7 +144,7 @@ function block(
       description: "見出しに添える補足",
       dataset: "使うデータセット（`datasets` のキー）",
       layout: "幅と並び順の指定",
-      visibility: "表示するモード。省略時はすべてのモードで表示する。`slides` は予約",
+      visibility: "表示するモード。省略時はすべてのモードで表示する",
       print: "印刷の指定",
       source:
         "データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
@@ -344,8 +344,7 @@ export const descriptions: Readonly<Texts> = {
       const series = `${chartProps}/properties/series/items`;
       return {
         ...props(at, {
-          chartType:
-            "グラフの種類。`bar`・`line`・`area` のほかは後の版のための予約を含み、対応していない Renderer では代替表示にして警告する",
+          chartType: "グラフの種類。対応していない古い Renderer では、代替表示にして警告する",
           x: "横軸にする列の `key`。データからは推測しない",
           series:
             "系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す",

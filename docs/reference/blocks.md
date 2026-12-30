@@ -11,13 +11,13 @@
 | `description` | string |  |  | 見出しに添える補足 |
 | `dataset` | string |  | 1 文字以上 | 使うデータセット（`datasets` のキー） |
 | `layout` | object |  |  | 幅と並び順の指定 |
-| `visibility` | (`"dashboard"` \| `"report"` \| `"slides"`)[] |  |  | 表示するモード。省略時はすべてのモードで表示する。`slides` は予約 |
+| `visibility` | (`"dashboard"` \| `"report"` \| `"slides"`)[] |  |  | 表示するモード。省略時はすべてのモードで表示する |
 | `print` | object |  |  | 印刷の指定 |
-| `source` | string |  | 1〜300 文字 | データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー） |
-| `footnote` | string |  | 1〜1000 文字 | ブロックの下に出す注記。改行（LF または CRLF）は使えるが、単独の CR とほかの制御文字、双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー） |
-| `emptyMessage` | string |  | 1〜200 文字 | データが無いときの表示の文言を置き換える（例「今月の対象はありません」）。1〜200 文字の 1 行で、制御文字・改行・双方向の制御文字は使えない。データセットを使わないブロックでは使わない。不正な値は取り除いて警告し、既定の文言を使う（厳格モードではエラー） |
-| `transform` | object |  |  | inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う。ref・url のデータセットと、`repeat` 自身（`template` に書く）では無視して `transform_invalid` を出し、列に無いキーは、その条件だけ取り除いて `column_not_found` を出す（厳格モードではどちらもエラー） |
-| `when` | object[] |  | 1〜8 件 | このブロックを表示する条件（1〜8 個で、すべて満たすときに表示）。フィルタが無い、`op` と `value` の形が合わないなどの場合は、`when` 全体を無視してブロックを表示し、`when_invalid` を出す（厳格モードではエラー）。見せ方の切り替えで、認可ではない（隠れたブロックの中身も JSON に入っている）。v0.4 以前の Renderer は無視して表示するので、使う文書には `minRenderer: "0.5.0"` を勧める |
+| `source` | string |  | 1〜300 文字 | データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）（v0.3 から） |
+| `footnote` | string |  | 1〜1000 文字 | ブロックの下に出す注記。改行（LF または CRLF）は使えるが、単独の CR とほかの制御文字、双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）（v0.3 から） |
+| `emptyMessage` | string |  | 1〜200 文字 | データが無いときの表示の文言を置き換える（例「今月の対象はありません」）。1〜200 文字の 1 行で、制御文字・改行・双方向の制御文字は使えない。データセットを使わないブロックでは使わない。不正な値は取り除いて警告し、既定の文言を使う（厳格モードではエラー）（v0.8 から） |
+| `transform` | object |  |  | inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う。ref・url のデータセットと、`repeat` 自身（`template` に書く）では無視して `transform_invalid` を出し、列に無いキーは、その条件だけ取り除いて `column_not_found` を出す（厳格モードではどちらもエラー）（v0.3 から） |
+| `when` | object[] |  | 1〜8 件 | このブロックを表示する条件（1〜8 個で、すべて満たすときに表示）。フィルタが無い、`op` と `value` の形が合わないなどの場合は、`when` 全体を無視してブロックを表示し、`when_invalid` を出す（厳格モードではエラー）。見せ方の切り替えで、認可ではない（隠れたブロックの中身も JSON に入っている）。v0.4 以前の Renderer は無視して表示するので、使う文書には `minRenderer: "0.5.0"` を勧める（v0.5 から） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 
@@ -28,13 +28,13 @@
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `colSpan` | integer |  | 1〜12 | 幅（12 列のうちの列数）。省略時は 12 |
-| `rowSpan` | integer |  | 1〜6 | 高さ（行の数、1〜6）。省略時は 1。範囲外の値は取り除いて警告する（厳格モードではエラー） |
-| `minHeight` | integer |  | 0〜1200 | ブロックの最小の高さ（px、0〜1200）。省略時は中身の高さ。範囲外の値は取り除いて警告する（厳格モードではエラー） |
+| `rowSpan` | integer |  | 1〜6 | 高さ（行の数、1〜6）。省略時は 1。範囲外の値は取り除いて警告する（厳格モードではエラー）（v0.3 から） |
+| `minHeight` | integer |  | 0〜1200 | ブロックの最小の高さ（px、0〜1200）。省略時は中身の高さ。範囲外の値は取り除いて警告する（厳格モードではエラー）（v0.3 から） |
 | `narrow` | object |  |  | 枠の幅が狭いとき（640px 未満）の上書き |
 | `medium` | object |  |  | 枠の幅が中くらいのとき（640px 以上 1024px 未満）の上書き |
 | `dashboard` | object |  |  | dashboard モードでの上書き |
 | `report` | object |  |  | report モードでの上書き |
-| `slides` | object |  |  | slides モードでの上書き（予約。まだ使わない） |
+| `slides` | object |  |  | slides モードでの上書き（v0.4 から） |
 
 ## `layout.narrow`
 
@@ -72,7 +72,7 @@
 | --- | --- | --- | --- | --- |
 | `colSpan` | integer |  | 1〜12 | この条件での幅（12 列のうちの列数） |
 | `order` | integer |  |  | この条件での並び順。省略時は文書に書いた順 |
-| `template` | `"cover"` \| `"hero"` \| `"two-column"` \| `"kpi-chart"` |  |  | スライドのひな形（予約） |
+| `template` | `"cover"` \| `"hero"` \| `"two-column"` \| `"kpi-chart"` |  |  | スライドのひな形 |
 
 ## `print`
 
@@ -126,8 +126,8 @@
 - [`stack`](blocks/stack.md)（v0.2 から）
 - [`section`](blocks/section.md)（v0.2 から）
 - [`page_break`](blocks/page_break.md)（v0.2 から）
-- [`callout`](blocks/callout.md)
-- [`image`](blocks/image.md)
-- [`divider`](blocks/divider.md)
-- [`repeat`](blocks/repeat.md)
+- [`callout`](blocks/callout.md)（v0.3 から）
+- [`image`](blocks/image.md)（v0.3 から）
+- [`divider`](blocks/divider.md)（v0.3 から）
+- [`repeat`](blocks/repeat.md)（v0.6 から）
 - [`custom`](blocks/custom.md)

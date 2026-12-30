@@ -26,10 +26,10 @@ Distill の文書（JSON）に書けるブロックとフィールドの一覧�
 | [`stack`](blocks/stack.md) | 子のブロックを縦か横に並べるコンテナ。子の `colSpan` は無視する。root には置けない。（v0.2 から） |
 | [`section`](blocks/section.md) | 見出しを持つ章のコンテナ。子は grid と同じ 12 列のグリッドに並べる。root には置けない。（v0.2 から） |
 | [`page_break`](blocks/page_break.md) | 改ページのブロック。dashboard では何も出さず、report の画面では破線を出し、印刷ではそこで改ページする。grid・縦並びの stack・section の直接の子のときだけ働く。（v0.2 から） |
-| [`callout`](blocks/callout.md) | 注意書きや補足を目立たせるブロック。文章は `body` に書く。 |
-| [`image`](blocks/image.md) | 画像のブロック。`src` は `data:image/(png\|jpeg\|webp\|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。 |
-| [`divider`](blocks/divider.md) | 区切り線のブロック。`label` を書くと、線の中に文字を出す。 |
-| [`repeat`](blocks/repeat.md) | 同じグラフや表を、ある列の値ごとに並べるブロック。`props.template` に繰り返すブロックを 1 つ書く。子のブロックは持たない。 |
+| [`callout`](blocks/callout.md) | 注意書きや補足を目立たせるブロック。文章は `body` に書く。（v0.3 から） |
+| [`image`](blocks/image.md) | 画像のブロック。`src` は `data:image/(png\|jpeg\|webp\|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。（v0.3 から） |
+| [`divider`](blocks/divider.md) | 区切り線のブロック。`label` を書くと、線の中に文字を出す。（v0.3 から） |
+| [`repeat`](blocks/repeat.md) | 同じグラフや表を、ある列の値ごとに並べるブロック。`props.template` に繰り返すブロックを 1 つ書く。子のブロックは持たない。（v0.6 から） |
 | [`custom`](blocks/custom.md) | アプリが `defineBlock` で登録する独自のブロック。登録していない `name` は代替表示になる。 |
 
 ## 検証の規則

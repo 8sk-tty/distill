@@ -13,7 +13,7 @@
 | `datasets` | { [キー]: object } |  |  | データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空 |
 | `filters` | object[] |  |  | データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する（v0.2 から） |
 | `report` | object |  |  | 帳票（印刷）の設定（v0.2 から） |
-| `theme` | object |  |  | 文書の色の指定。不正なフィールドは取り除いて警告する（厳格モードではエラー）。ライブラリの CSS は、ここで受け付けた値だけを使う |
+| `theme` | object |  |  | 文書の色の指定。不正なフィールドは取り除いて警告する（厳格モードではエラー）。ライブラリの CSS は、ここで受け付けた値だけを使う（v0.3 から） |
 | `root` | [`grid`](blocks/grid.md) \| [`switch`](blocks/switch.md) | ✓ |  | ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
@@ -49,12 +49,12 @@
 | --- | --- | --- | --- | --- |
 | `cover` | boolean |  |  | 印刷の先頭に、`meta` から作る表紙を付ける。既定 `false` |
 | `pageNumbers` | boolean |  |  | 印刷の各ページにページ番号を出す。表紙には出さないが、総ページ数には含める。既定 `false`。ブラウザが対応していない場合と、画面に描画したまま Ctrl+P で印刷する場合は出ない |
-| `toc` | boolean |  |  | 章の見出しの一覧（目次）を出す。既定 `false`（スキーマに既定値は無く、Renderer が決める） |
-| `tocDepth` | integer |  | 1〜3 | 目次に載せる章の深さ（1〜3）。`1` は最上位の章だけ。既定 2（スキーマに既定値は無く、Renderer が決める） |
+| `toc` | boolean |  |  | 章の見出しの一覧（目次）を出す。既定 `false`（スキーマに既定値は無く、Renderer が決める）（v0.4 から） |
+| `tocDepth` | integer |  | 1〜3 | 目次に載せる章の深さ（1〜3）。`1` は最上位の章だけ。既定 2（スキーマに既定値は無く、Renderer が決める）（v0.4 から） |
 
 ## `theme`
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
-| `palette` | `"default"` \| `"colorblind"` \| `"grayscale"` \| string[] |  | 配列は 1〜12 件、各要素は `^#([0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` | 系列の色。プリセットの名前（`default`、色覚配慮の `colorblind`、白黒印刷向けの `grayscale`）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない |
+| `palette` | `"default"` \| `"colorblind"` \| `"grayscale"` \| string[] |  | 配列は 1〜12 件、各要素は `^#([0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` | 系列の色。プリセットの名前（`default`、色覚配慮の `colorblind`、白黒印刷向けの `grayscale`）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない（`colorblind`・`grayscale` は v0.7 から） |
 | `colorScheme` | `"light"` \| `"dark"` \| `"auto"` |  |  | 配色。`light`・`dark`・`auto`（利用者の設定に従う）。省略時は Renderer の設定 |

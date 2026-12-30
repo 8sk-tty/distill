@@ -20,11 +20,11 @@
 | `summary` | string | ✓ |  | まとめの文章 |
 | `highlights` | object[] \| null |  |  | 良い点の一覧。省略か `null` でもよい |
 | `concerns` | object[] \| null |  |  | 懸念点の一覧。省略か `null` でもよい |
-| `format` | `"text"` \| `"markdown"` |  |  | 文章の形式。`text` は文字のまま、`markdown` は markdown として表示する（生の HTML は無効）。省略時は `text` |
-| `refs` | object[] |  | 10 件以下 | この考察の根拠にしたブロック（10 件まで）。文書に無い `blockId` は、取り除いて `insight_ref_not_found` を出す（厳格モードではエラー） |
-| `reviewStatus` | `"ai"` \| `"reviewed"` \| `"edited"` |  |  | 文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai` |
-| `original` | object |  |  | 人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない。文字数の合計が 20,000 を超えると、取り除いて警告する（厳格モードではエラー） |
-| `claims` | object[] |  | 50 件以下 | 文章に書いた数値を、データと照らし合わせる一覧（50 件まで）。結果は診断だけで、表示は変えない。1 件でも形が誤っていると `claims` ごと取り除いて警告する（厳格モードではエラー）。`reviewStatus` が `edited` の考察は照らし合わせない。`insightSchema` には含まない |
+| `format` | `"text"` \| `"markdown"` |  |  | 文章の形式。`text` は文字のまま、`markdown` は markdown として表示する（生の HTML は無効）。省略時は `text`（v0.3 から） |
+| `refs` | object[] |  | 10 件以下 | この考察の根拠にしたブロック（10 件まで）。文書に無い `blockId` は、取り除いて `insight_ref_not_found` を出す（厳格モードではエラー）（v0.3 から） |
+| `reviewStatus` | `"ai"` \| `"reviewed"` \| `"edited"` |  |  | 文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`（v0.3 から） |
+| `original` | object |  |  | 人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない。文字数の合計が 20,000 を超えると、取り除いて警告する（厳格モードではエラー）（v0.3 から） |
+| `claims` | object[] |  | 50 件以下 | 文章に書いた数値を、データと照らし合わせる一覧（50 件まで）。結果は診断だけで、表示は変えない。1 件でも形が誤っていると `claims` ごと取り除いて警告する（厳格モードではエラー）。`reviewStatus` が `edited` の考察は照らし合わせない。`insightSchema` には含まない（v0.6 から） |
 
 ## `props.highlights[]`
 

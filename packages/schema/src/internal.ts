@@ -18,6 +18,7 @@ export {
 } from "./compare.ts";
 export { blockFilters } from "./block-request.ts";
 export { nextDay, startOfDay } from "./day-bounds.ts";
+export { FEATURES, newestFeatures, type FeatureUse, type FeatureVersion } from "./features.ts";
 export {
   DEFAULT_REPEAT_MAX,
   expandRepeat,
