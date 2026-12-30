@@ -1,6 +1,6 @@
 // A chart and a sortable, filterable table on one `paging: "none"` ref: all rows come from one
 // function of `rowsResolvers`. Spec: e2e/tests/rows-resolvers.spec.ts.
-// URL: /rows-none.html (a dev-server page like chart-url.html; it is not in the build's inputs).
+// URL: /rows-none.html (a page of the browser tests only: vite.config.ts).
 // `?mode=slides`: the same blocks in a deck. `?target=print`: the print tree.
 // `window.__rowsCalls` lists the `purpose` of every call; `window.__goToSlide(n)` calls the handle.
 import { DistillRenderer, type DistillHandle, type RowsResolver } from "@8sk-tty/distill";

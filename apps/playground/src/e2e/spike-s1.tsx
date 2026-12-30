@@ -5,17 +5,11 @@
 //     mirrored    the same chart with the by-hand mirroring Recharts offers: XAxis reversed, YAxis orientation="right",
 //                 legend aligned to the start
 //     ltr-inside  the design's fallback (m3.md 7-2a): the chart's own box is dir="ltr" inside the rtl figure
-// The playground does not list recharts (and must not: no new dependency), see the loader below.
+// The playground does not list recharts (and must not: no new dependency), see the import below.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-// Types only (erased): the playground has no recharts of its own, so the runtime copy comes from the dependency optimizer.
-import type * as RechartsTypes from "../../../../packages/react/node_modules/recharts";
-
-// e2e.html pulls Distill's source in, and with it recharts, so the dev server has pre-bundled it by the time this page is
-// opened (the scan covers every *.html of the root). Loading that copy by URL needs no import map, no alias and no
-// vite.config.ts change. Same React as the rest of the app.
-const RECHARTS_URL: string = "/node_modules/.vite/deps/recharts.js";
-const {
+// The playground has no recharts of its own: this is the copy of packages/react, the one Distill draws with.
+import {
   Area,
   AreaChart,
   Bar,
@@ -30,7 +24,7 @@ const {
   Tooltip,
   XAxis,
   YAxis,
-} = (await import(/* @vite-ignore */ RECHARTS_URL)) as typeof RechartsTypes;
+} from "../../../../packages/react/node_modules/recharts";
 
 const params = new URLSearchParams(location.search);
 const kind = params.get("kind") ?? "bar";

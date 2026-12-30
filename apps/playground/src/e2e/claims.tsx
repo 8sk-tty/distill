@@ -1,5 +1,5 @@
 // Insight claims (design v1/m6.md 3.3) in a browser. Spec: e2e/tests/claims.spec.ts.
-// URL: /claims.html (a dev-server page like cross-filter.html; it is not in the build's inputs).
+// URL: /claims.html (a page of the browser tests only: vite.config.ts).
 // Default: dashboard, `showClaimWarnings`, one insight whose claims differ from inline rows, one whose claims match,
 // and one that reads a `url` dataset a table fetches.
 // `?warnings=off`: without `showClaimWarnings`. `?mode=report|slides`. `?target=print`: the print tree.

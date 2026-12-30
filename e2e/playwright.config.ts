@@ -58,7 +58,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "pnpm --filter distill-playground run dev",
+      // Bundled pages of the sources, not a dev server: see apps/playground/vite.config.ts.
+      command: "pnpm --filter distill-playground run e2e",
       url: `http://localhost:${port}/e2e.html`,
       env: { PLAYGROUND_PORT: String(port) },
       reuseExistingServer: false,

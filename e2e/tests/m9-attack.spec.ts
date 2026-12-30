@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { replaceDocument } from "../fixtures/replace-document.ts";
 
 const load = (name: string) =>
   JSON.parse(readFileSync(join(import.meta.dirname, "../fixtures/attack", `${name}.json`), "utf8"));
@@ -33,7 +34,7 @@ const INJECTED = [
 
 interface Watch {
   dialogs: string[];
-  /** Requests that left the dev server. They are aborted: no real host is ever contacted. */
+  /** Requests that left the test server. They are aborted: no real host is ever contacted. */
   outside: string[];
 }
 
@@ -246,13 +247,7 @@ test.describe("images", () => {
 test.describe("hostile block ids", () => {
   /** Two renderers of the fixture on one page, next to host elements that already use its ids. */
   async function openTwo(page: Page): Promise<void> {
-    await page.route("**/samples/clean/m4-toc.json*", (route) =>
-      route.fulfill({
-        contentType: "application/javascript",
-        // Parsed, not an object literal: there `"__proto__":` sets the prototype.
-        body: `export default JSON.parse(${JSON.stringify(JSON.stringify(load("block-ids")))});`,
-      }),
-    );
+    await replaceDocument(page, "clean/m4-toc", load("block-ids"));
     await page.addInitScript(() => {
       document.addEventListener("DOMContentLoaded", () => {
         for (const id of ["host-node", "__proto__", "constructor", "a b"]) {

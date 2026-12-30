@@ -2,12 +2,13 @@
 // the screen has the filter bar, over the same filtered data.
 // The sample is served with page.route.
 //  - `target="print"`, Ctrl+P and report mode run on e2e.html (`docUrl`, controlled state).
-//  - Button print needs a host print button, which only e2e-print.html has, with a built-in document. The spec swaps
-//    that document for the sample at the network level and records the queries of the page's resolver.
+//  - Button print needs a host print button, which only e2e-print.html has, with a built-in document. The spec puts
+//    the sample in its place and reads the queries the page's resolver recorded.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
+import { replaceDocument } from "../fixtures/replace-document.ts";
 import { SAMPLES_DIR } from "../fixtures/samples.ts";
 
 const DOC_URL = "/__e2e__/filters-dashboard.json";
@@ -33,7 +34,7 @@ interface Snapshot {
 interface E2eWindow {
   __distill: { resolverQueries: Query[] };
   __distillParent: { setState(state: unknown): void };
-  __filterQueries?: Query[];
+  __printProbe?: { resolverCalls: Query[] };
   __printCalls: number;
   __snapshot?: Snapshot;
 }
@@ -178,34 +179,13 @@ test('target="print": summary first, filtered rows, and the print query carries 
   expectSummaryBeforeContent(await pdfText(page), CHOSEN_SUMMARY);
 });
 
-/** Appended to the print fixture module: records what its resolver is asked, filters included. */
-const RECORD_QUERIES = `
-const __makeResolver = remoteResolver;
-remoteResolver = () => {
-  const resolve = __makeResolver();
-  return (query) => {
-    (window.__filterQueries ??= []).push({ purpose: query.purpose, filters: query.filters });
-    return resolve(query);
-  };
-};
-`;
-
 test("button print: summary first, filtered rows, and the print query carries the screen's filters", async ({
   page,
 }) => {
   const doc = JSON.parse(sample());
   // The fixture page has one resolver, named "remote".
   doc.datasets.orders.sourceKey = "remote";
-  await page.route(/\/e2e-print\/button-print\.json/, (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: `export default ${JSON.stringify(doc)};`,
-    }),
-  );
-  await page.route(/\/e2e-print\/pages\.tsx/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${await response.text()}\n${RECORD_QUERIES}` });
-  });
+  await replaceDocument(page, "button-print", doc);
   await page.addInitScript(() => {
     const w = window as unknown as E2eWindow;
     w.__printCalls = 0;
@@ -222,8 +202,8 @@ test("button print: summary first, filtered rows, and the print query carries th
   const screenFilters = async () =>
     page.evaluate(
       () =>
-        (window as unknown as E2eWindow).__filterQueries
-          ?.filter((q) => q.purpose === "screen")
+        (window as unknown as E2eWindow).__printProbe?.resolverCalls
+          .filter((q) => q.purpose === "screen")
           .at(-1)?.filters as { id: string }[] | undefined,
     );
   await expect.poll(async () => (await screenFilters())?.map((f) => f.id)).toEqual(["period", "q"]);
@@ -244,7 +224,9 @@ test("button print: summary first, filtered rows, and the print query carries th
   await expect(copy.locator("fieldset")).toHaveCount(0);
   await expect(salesDays(page, COPY)).toHaveText(days);
   const printQueries = await page.evaluate(() =>
-    (window as unknown as E2eWindow).__filterQueries?.filter((q) => q.purpose === "print"),
+    (window as unknown as E2eWindow).__printProbe?.resolverCalls.filter(
+      (q) => q.purpose === "print",
+    ),
   );
   expect(printQueries?.length).toBeGreaterThan(0);
   for (const query of printQueries ?? []) expect(query.filters).toEqual(onScreen);
