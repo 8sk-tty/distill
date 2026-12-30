@@ -16,7 +16,7 @@ export function SlidesPrintMount({ planned }: { planned: boolean }): ReactNode {
   // Ctrl+P before the plan exists (the only print that reads a snapshot): there is no
   // slide to print, so say the rows are not in. A print that fetches for itself waits for them.
   return !planned && target === "print" && dataPurpose === "snapshot" ? (
-    <p>{messages.printNotLoaded}</p>
+    <p className="ds:[margin:revert]">{messages.printNotLoaded}</p>
   ) : null;
 }
 

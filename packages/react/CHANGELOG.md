@@ -1,5 +1,19 @@
 # @8sk-tty/distill
 
+## 1.0.0-rc.4
+
+### Patch Changes
+
+- 74e8c71: 見た目の変更: Tailwind v4 のリセットが、Distill の表示（表紙のロゴ、グラフの凡例、切り替えのタブなど）に影響しないようにしました。
+  
+  - 編集フォームの印刷用コピーで、印刷されない閉じた章の中の参照先に、番号を付けないようにしました。
+  - 日本語などの変換を Esc で取り消したとき（Safari）に、数値の照合の詳細と、省略した文字の全文の箱が閉じないようにしました。
+  - README: Tailwind v4 では、レイヤーの順序の宣言を、Distill の CSS より先に読み込むことを明記しました。
+  - README: Tailwind v3 のリセットと、要素を直接指定した CSS の影響を避ける方法を、確かめたものに直しました（既知の制約 26）。
+- 74e8c71: 互換性を約束する範囲を、ドキュメントの「変更の規則」と README に明記しました。`package.json` に、対応する Node.js の版（`engines`。22 以上）、問い合わせ先（`bugs`）、`keywords` を足しました。
+- Updated dependencies [74e8c71]
+  - @8sk-tty/distill-schema@1.0.0-rc.4
+
 ## 1.0.0-rc.3
 
 ### Minor Changes

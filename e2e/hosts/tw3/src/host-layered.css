@@ -1,0 +1,8 @@
+/* The way out of D3 in packages/react/README.md, 既知の制約 26: the v3 reset in a layer before `distill`. Compiled by
+   e2e/tests/css-hosts.spec.ts. The name must not be `base`: Tailwind v3 takes that as its own directive and drops the reset. */
+@layer host, distill;
+@layer host {
+  @tailwind base;
+}
+@tailwind components;
+@tailwind utilities;

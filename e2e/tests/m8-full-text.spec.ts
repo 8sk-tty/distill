@@ -342,6 +342,21 @@ test.describe("touch", () => {
     expect(await escapes()).toBe(1);
   });
 
+  // Safari ends the composition before it sends the key that cancelled it: only keyCode 229 marks that key.
+  test("the Esc of a conversion in the host's field leaves it open", async ({ page }) => {
+    await open(page);
+    await cellOf(page, LONG_JA).tap();
+    await expect(box(page)).toHaveCount(1);
+    const prevented = await page.evaluate(() => {
+      const init = { key: "Escape", keyCode: 229, bubbles: true, cancelable: true };
+      return !document.body.dispatchEvent(new KeyboardEvent("keydown", init));
+    });
+    expect(prevented).toBe(false);
+    await expect(box(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(box(page)).toHaveCount(0);
+  });
+
   test("scrolling the table or the page closes it", async ({ page }) => {
     await open(page, doc(500));
     await cellOf(page, LONG_JA).tap();

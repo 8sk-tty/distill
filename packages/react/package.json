@@ -1,6 +1,6 @@
 {
   "name": "@8sk-tty/distill",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "Deterministic dashboards and A4 reports from one JSON document (React renderer).",
   "repository": {
     "type": "git",
@@ -8,6 +8,19 @@
     "directory": "packages/react"
   },
   "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/react#readme",
+  "bugs": "https://github.com/8sk-tty/distill/issues",
+  "keywords": [
+    "react",
+    "dashboard",
+    "report",
+    "charts",
+    "pdf",
+    "print",
+    "slides"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "type": "module",
   "sideEffects": [
     "*.css"

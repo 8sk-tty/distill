@@ -164,7 +164,8 @@ const REF_BUTTON_CLASS =
  * refs are text. The `target` and `tier` are the VIEW's (the props it was drawn with): the edit form draws a
  * print copy (`target="print"`, `tier="print"`) inside a screen renderer, and that copy must print text, not
  * screen buttons. Its numbers follow the CONTEXT's tier and target (the `page`): the copy is printed only with
- * the live screen tree around it (styles/print/edit.css), so it numbers like the headings printed there.
+ * the live screen tree around it (styles/print/edit.css), so it numbers like the headings printed there and
+ * gives no number to a target inside a section that is closed there.
  */
 function Refs({
   refs,
@@ -183,6 +184,7 @@ function Refs({
   const mode = context?.mode;
   const switchState = context?.state.switch;
   const filters = context?.state.filters;
+  const openSections = context?.state.openSections;
   const pageTier = context?.tier ?? tier;
   const pageTarget = context?.target ?? target;
   const views = useMemo<RefView[]>(() => {
@@ -196,9 +198,10 @@ function Refs({
       target,
       switchState,
       filters,
+      openSections,
       page: { tier: pageTier, target: pageTarget },
     });
-  }, [root, mode, tier, target, switchState, filters, refs, pageTier, pageTarget]);
+  }, [root, mode, tier, target, switchState, filters, openSections, refs, pageTier, pageTarget]);
   if (views.length === 0) return null;
   return (
     <div

@@ -21,7 +21,11 @@ pnpm add @8sk-tty/distill react react-dom react-is zod
 
 - `react` / `react-dom` / `react-is` は `^18.3.0` か `^19.0.0` で、3 つを同じ版にそろえます。
 - `zod` は `^4.0.0` です。
+- サーバーやバッチで使う Node.js は 22 以上です。
 - `@8sk-tty/distill-schema` は `@8sk-tty/distill` の依存として入ります。ただし、アプリのコードから直接
   import するとき（文書の検証、LLM、サーバーの処理）は、アプリの依存にも追加します。pnpm は、依存の
   依存をアプリから使えるようにしません。`tailwindcss` は不要です（ビルド済みの CSS を同梱しています）。
+- Tailwind CSS v4 を使うアプリでは、アプリの CSS の先頭に
+  `@layer theme, base, components, distill, utilities;` と書き、その CSS を
+  `@8sk-tty/distill/styles.css` より先に読み込みます。逆の順では、余白や罫線が崩れます。
 - `"use client"` は `@8sk-tty/distill` の出力に付いています。

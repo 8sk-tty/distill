@@ -29,7 +29,14 @@ const HIDDEN: CSSProperties = { position: "absolute" };
 export function PatternDefs({ patterns }: { patterns: readonly ChartPattern[] }) {
   if (patterns.length === 0) return null;
   return (
-    <svg width="0" height="0" aria-hidden="true" focusable="false" style={HIDDEN}>
+    <svg
+      width="0"
+      height="0"
+      aria-hidden="true"
+      focusable="false"
+      className="ds:align-baseline"
+      style={HIDDEN}
+    >
       <defs>
         {patterns.map((p) => (
           <pattern key={p.id} id={p.id} patternUnits="userSpaceOnUse" width={8} height={8}>

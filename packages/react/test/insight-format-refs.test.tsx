@@ -597,6 +597,75 @@ describe("refs in a print copy drawn under a screen renderer (the hidden print c
     expect(line).not.toContain("1 <bdi>Narrow hidden</bdi>");
   });
 
+  describe("closed collapsible sections around the target (the page prints the live screen tree, m3.md 3.13)", () => {
+    const inner = {
+      id: "inner",
+      type: "section",
+      title: "Inner",
+      props: { collapsible: true, defaultOpen: false },
+      children: [md("deep", "Deep")],
+    };
+    const outer = {
+      id: "outer",
+      type: "section",
+      title: "Outer",
+      props: { collapsible: true },
+      children: [md("shown", "Shown"), inner],
+    };
+    const refs = ["outer", "shown", "inner", "deep"].map((blockId) => ({ blockId }));
+    const numbersFor = (
+      openSections: Record<string, boolean> | undefined,
+      pageTarget: "screen" | "print" = "screen",
+      blocks: Record<string, unknown>[] = [outer],
+      wanted: readonly { blockId: string }[] = refs,
+    ) => {
+      const parsed = safeParseDocument(documentOf(...blocks, insightBlock({})));
+      if (!parsed.success) throw new Error("fixture does not parse");
+      return resolveRefs({
+        root: parsed.document.root,
+        refs: wanted,
+        mode: "report",
+        tier: "print",
+        target: "print",
+        switchState: undefined,
+        openSections,
+        page: { tier: pageTarget === "print" ? "print" : "wide", target: pageTarget },
+      }).map((view) => view.number);
+    };
+
+    test("a target inside a closed section gets no number; the closed section itself keeps its own", () => {
+      expect(numbersFor(undefined)).toEqual(["1", "1", "1.1", undefined]);
+    });
+
+    test("opening the section gives the number back, closing the outer one takes away all inside it", () => {
+      expect(numbersFor({ inner: true })).toEqual(["1", "1", "1.1", "1.1"]);
+      expect(numbersFor({ outer: false, inner: true })).toEqual([
+        "1",
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    test("in the print tree every section is open, so the state is not read", () => {
+      expect(numbersFor({ outer: false }, "print")).toEqual(["1", "1", "1.1", "1.1"]);
+    });
+
+    test("an accordion group follows the rule of the section, not the raw state entry", () => {
+      const member = (id: string, child: string) => ({
+        id,
+        type: "section",
+        title: id,
+        props: { collapsible: true, accordionGroup: "g" },
+        children: [md(child, child)],
+      });
+      const blocks = [member("a", "in-a"), member("b", "in-b")];
+      const wanted = [{ blockId: "in-a" }, { blockId: "in-b" }];
+      expect(numbersFor(undefined, "screen", blocks, wanted)).toEqual(["1", undefined]);
+      expect(numbersFor({ b: true }, "screen", blocks, wanted)).toEqual([undefined, "2"]);
+    });
+  });
+
   test("numbers follow the screen mode's section order, like the headings printed around the copy", () => {
     const ordered = documentOf(
       {
