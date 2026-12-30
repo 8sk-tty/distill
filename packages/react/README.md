@@ -95,13 +95,13 @@ import "@8sk-tty/distill/styles.css";
 ```
 
 - すべての規則が `@layer distill` の中にある。クラスは `ds:` 接頭辞、変数は `--distill-*`（内部は `--ds-*`）。リセット CSS は出さない（[ADR 0003](../../docs/adr/0003-css-distribution.md)）
-- 利用者側の Tailwind v4 では、CSS の先頭（どの `@import` よりも前）でレイヤーの順序を宣言する:
+- 利用者側の Tailwind v4 では、レイヤーの順序を宣言する。アプリの CSS の先頭（どの `@import` よりも前）に書き、その CSS を `@8sk-tty/distill/styles.css` より先に読み込む:
 
   ```css
   @layer theme, base, components, distill, utilities;
   ```
 
-  `distill` のスタイルが、ホストの `utilities` より弱く、`base` / `components` より強くなる。宣言が無くても、Tailwind を先に読み込めば同じ順になる。宣言が無く、Distill の CSS を先に読み込むと、Tailwind のリセットが勝ち、余白・罫線・見出しの太さが崩れる
+  `distill` のスタイルが、ホストの `utilities` より弱く、`base` / `components` より強くなる。順序は、それぞれの名前が最初に現れた位置で決まる。Distill の CSS を宣言や Tailwind より先に読み込むと、後から宣言しても変わらず、Tailwind のリセットが勝って、余白・罫線・見出しの太さが崩れる。宣言が無くても Tailwind を先に読み込めば崩れないが、`distill` は `utilities` より強くなる
 - レイヤーの外に書いた CSS（Tailwind v3 のリセットなど）は、いつも Distill より強い（[既知の制約](#既知の制約) 26）
 - ダークモードは `.dark` と `[data-theme]` の両方に対応する
 
