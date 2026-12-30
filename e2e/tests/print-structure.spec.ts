@@ -665,12 +665,9 @@ test.describe("an open edit form on the live screen tree, printed by the CSS alo
     expect(headings[0]).toBe("1Evidence");
   });
 
-  // KNOWN GAP (refs.ts, not part of this task): the copy numbers a target that sits in a section that is still closed.
   // Print by CSS draws no content of a closed section, so m3.md 3.13's rule ("nothing when the target is not printed")
-  // should leave the number out. This test states the rule; it fails until refs.ts follows it, and `test.fail`
-  // turns that into a pass. When the gap is fixed this test fails: remove `test.fail` then.
+  // leaves the number out.
   test("a target inside a closed section gets no number in the copy", async ({ page }) => {
-    test.fail(true, "refs.ts numbers a target inside a closed collapsible section (known gap)");
     const block = await openInsightForm(page, "closed-evidence");
     const refs = await block
       .locator("[data-distill-edit-print] [data-distill-insight-refs]")

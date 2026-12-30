@@ -14,12 +14,15 @@
  *    target is a numbered section, else that of the nearest numbered section around it ("2.1 Trend");
  *    nothing when no numbered section holds it, and nothing when the target is not printed (hidden in
  *    the report, an unselected switch candidate printed as `current`): a number would send the reader to
- *    a section that does not contain it.
+ *    a section that does not contain it. The print tree opens every collapsible section; the edit form's
+ *    print copy is printed with the live screen tree (`page.target` "screen"), where a closed section
+ *    prints its heading only: a target inside it gets no number, the section itself keeps its own.
  *
  * Lookup tables keyed by document ids are `Map`s.
  */
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { sectionNumbers } from "../../containers/section-numbering.ts";
+import { isSectionOpen } from "../../containers/section-open.ts";
 import { wholeTree } from "../../slides/plan/shown.ts";
 import {
   isStaticOutput,
@@ -81,7 +84,8 @@ interface Seen {
 
 /**
  * Whether every node on the way down to the target is drawn in this output (`target`: the screen tree or
- * the print tree, which differ in `printAs` and in the tier). Closed collapsible sections do not count.
+ * the print tree, which differ in `printAs` and in the tier). Closed collapsible sections do not count
+ * here: `insideClosedSection` looks at them where they matter.
  */
 function drawn(
   chain: readonly BlockNode[],
@@ -124,6 +128,29 @@ function drawn(
   return true;
 }
 
+/**
+ * Whether a section ABOVE the target is closed on the screen page (`isSectionOpen`, as `Section` asks it).
+ * Nothing opens or closes on a slide.
+ */
+function insideClosedSection(
+  chain: readonly BlockNode[],
+  root: BlockNode,
+  mode: EffectiveMode,
+  tier: Tier,
+  state: Pick<DistillState, "switch" | "openSections">,
+  filters: DistillState["filters"],
+): boolean {
+  if (mode === "slides") return false;
+  return chain
+    .slice(0, -1)
+    .some(
+      (node) =>
+        node.status === "ok" &&
+        node.block.type === "section" &&
+        !isSectionOpen(root, state, node.block.id, { mode, tier, values: filters }),
+    );
+}
+
 export interface ResolveRefsInput {
   root: BlockNode;
   refs: readonly InsightRef[];
@@ -134,10 +161,13 @@ export interface ResolveRefsInput {
   switchState: DistillState["switch"] | undefined;
   /** `state.filters`: a target hidden by `when` is not drawn. */
   filters?: DistillState["filters"];
+  /** `state.openSections`: read only for a print view on a screen page (`page`). */
+  openSections?: DistillState["openSections"];
   /**
    * The tree the refs line is printed in, when it is not the view's own: the edit form's print copy is a
    * print view inside a screen renderer and is printed only with that live screen tree, so its numbers and
-   * what counts as drawn follow the screen tree's tier (and its mode's order). Defaults to `tier`/`target`.
+   * what counts as printed follow the screen tree's tier, its mode's order and its closed sections.
+   * Defaults to `tier`/`target`.
    */
   page?: { tier: Tier; target: "screen" | "print" };
 }
@@ -151,6 +181,7 @@ export function resolveRefs({
   target,
   switchState,
   filters,
+  openSections,
   page = { tier, target },
 }: ResolveRefsInput): RefView[] {
   // A slide deck hands down its tree without the hidden blocks; a ref to one is still named.
@@ -170,6 +201,18 @@ export function resolveRefs({
     if (!chain || !leaf) return view;
     if (numbers) {
       if (!drawn(chain, mode, page.tier, page.target, switchState, filters, seen)) return view;
+      if (
+        page.target === "screen" &&
+        insideClosedSection(
+          chain,
+          tree,
+          mode,
+          page.tier,
+          { switch: switchState ?? {}, openSections },
+          filters,
+        )
+      )
+        return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {
