@@ -96,6 +96,22 @@ test("keyboard focus shows the detail and Escape hides it", async ({ page }) => 
   await expect(tooltip).toBeHidden();
 });
 
+// Safari ends the composition before it sends the key that cancelled it: only keyCode 229 marks that key.
+test("the Escape of a conversion in the host's field leaves the detail open", async ({ page }) => {
+  await open(page);
+  const tooltip = badge(page, "wrong").getByRole("tooltip", { includeHidden: true });
+  await badge(page, "wrong").getByRole("button").hover();
+  await expect(tooltip).toBeVisible();
+  const prevented = await page.evaluate(() => {
+    const init = { key: "Escape", keyCode: 229, bubbles: true, cancelable: true };
+    return !document.body.dispatchEvent(new KeyboardEvent("keydown", init));
+  });
+  expect(prevented).toBe(false);
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
+});
+
 test("the pointer shows the detail, also over the detail itself", async ({ page }) => {
   await open(page);
   const tooltip = badge(page, "wrong").getByRole("tooltip", { includeHidden: true });

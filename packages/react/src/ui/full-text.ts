@@ -8,6 +8,7 @@
 
 import { useEffect, type RefObject } from "react";
 
+import { composingKey } from "../internal/composing.ts";
 import { CONTROLS } from "./activation.ts";
 
 /** Space between the text and the box, and between the box and the viewport's edge, in px. */
@@ -153,7 +154,7 @@ function openBox(root: HTMLElement, anchor: HTMLElement, close: () => void) {
     "keydown",
     (e) => {
       // A prevented key is taken: an open claim detail listens here too, and one Esc closes one thing.
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+      if (e.key !== "Escape" || composingKey(e) || e.defaultPrevented) return;
       // the box's own Esc: not the host's dialog, not the slide show's
       e.preventDefault();
       e.stopPropagation();

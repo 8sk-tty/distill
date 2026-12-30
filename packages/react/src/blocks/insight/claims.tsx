@@ -32,6 +32,7 @@ import {
 } from "react";
 import { useFetchedRows } from "../../data/index.tsx";
 import type { RenderContextValue } from "../../internal/contracts.ts";
+import { composingKey } from "../../internal/composing.ts";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { nodePathToDiagnosticPath } from "../../renderer/diagnostics.ts";
@@ -264,7 +265,7 @@ function ClaimBadge({
     const view = anchorRef.current?.ownerDocument.defaultView;
     if (!open || !view) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (event.key !== "Escape" || composingKey(event) || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
       // A hidden detail cannot keep the focus. The scope: in a shadow root the window sees only the host.
