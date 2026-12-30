@@ -5,16 +5,15 @@
  * with this estimate, so that it needs no markdown parser. The estimate is never below what the
  * renderer draws, and may be above it: a table inside a code block counts too. Linear in the text.
  */
+import { isLongerThan } from "./limits.ts";
+
+/** The longest markdown text that is parsed, in code points. A longer one is shown undecorated. */
+export const MARKDOWN_MAX_CODE_POINTS = 20_000;
 
 /** The most one text counts for, of cells and of addresses each: the renderer draws no more of it. */
 export const MAX_CELLS_PER_TEXT = 10_000;
 /** The characters of a repeated address that count as one cell. */
 const CHARACTERS_PER_CELL = 100;
-/**
- * The longest text that may be parsed, in UTF-16 units: twice the renderer's limit in code points. A
- * longer one is shown undecorated, and draws no table.
- */
-const MAX_PARSED_UNITS = 40_000;
 
 const isSpace = (char: string | undefined) => char === " " || char === "\t";
 
@@ -125,7 +124,7 @@ function repeatedCharacters(source: string, lines: readonly string[]): number {
 
 /** The cells `text` counts for: those of its tables, and one per 100 characters its references repeat. */
 export function markdownCells(text: string): number {
-  if (text.length > MAX_PARSED_UNITS) return 0;
+  if (isLongerThan(text, MARKDOWN_MAX_CODE_POINTS)) return 0;
   const source = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
   const lines = source.split("\n");
   const repeated = Math.ceil(repeatedCharacters(source, lines) / CHARACTERS_PER_CELL);

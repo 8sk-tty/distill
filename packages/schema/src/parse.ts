@@ -55,6 +55,7 @@ import {
 } from "./filter.ts";
 import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
 import { cutRows, repeatMax, resolveLimits, type DistillLimits } from "./limits.ts";
+import { markdownCells } from "./markdown-cells.ts";
 import { DEFAULT_PRINT_MAX_ROWS, MAX_PLAIN_TABLE_ROWS } from "./page-size.ts";
 import { DEFAULT_REPEAT_MAX, expandRepeat } from "./repeat.ts";
 import { compareSemver, isSemver } from "./semver.ts";
@@ -133,6 +134,7 @@ export type DiagnosticCode =
   | "charts_limit_exceeded"
   | "replicas_limit_exceeded"
   | "table_cells_limit_exceeded"
+  | "markdown_cells_limit_exceeded"
   | "chart_series_limit_exceeded"
   // semantic (M9): stands for the diagnostics left out past the 100th of one unit and code
   | "diagnostics_truncated";
@@ -366,6 +368,7 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "charts_limit_exceeded",
   "replicas_limit_exceeded",
   "table_cells_limit_exceeded",
+  "markdown_cells_limit_exceeded",
   "chart_series_limit_exceeded",
   "diagnostics_truncated",
 ]);
@@ -419,6 +422,7 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "charts_limit_exceeded",
   "replicas_limit_exceeded",
   "table_cells_limit_exceeded",
+  "markdown_cells_limit_exceeded",
   "chart_series_limit_exceeded",
 ]);
 
@@ -2318,7 +2322,7 @@ function limitTotals(ctx: Ctx, root: BlockNode, datasets: Record<string, Dataset
       ? (block.props.max ?? DEFAULT_REPEAT_MAX)
       : expanded.replicas.length;
   };
-  const passes = [limitSeries, limitAllReplicas, limitCharts, limitTableCells];
+  const passes = [limitSeries, limitAllReplicas, limitCharts, limitTableCells, limitMarkdownCells];
   return passes.reduce((tree, pass) => pass(ctx, tree, replicasOf, datasetOf), root);
 }
 
@@ -2482,6 +2486,35 @@ function limitTableCells(
   });
   for (const print of printing) print();
   return tree;
+}
+
+/** The texts of a block that are drawn as markdown. A repeat has none: its template cannot hold one. */
+function markdownTexts(block: Block, limits: DistillLimits): string[] {
+  if (block.type === "markdown") return [block.props.content];
+  if (block.type === "callout") return block.props.format === "markdown" ? [block.props.body] : [];
+  if (block.type !== "insight" || block.props.format !== "markdown") return [];
+  const { summary, highlights, concerns } = block.props;
+  const drawn = [highlights, concerns].flatMap(
+    (items) => items?.slice(0, limits.maxInsightItems) ?? [],
+  );
+  return [summary, ...drawn.map((item) => item.text)];
+}
+
+/** `maxMarkdownTableCells` (m10-rc6.md 2.2). A block falls back whole when its texts do not all fit. */
+function limitMarkdownCells(ctx: Ctx, root: BlockNode): BlockNode {
+  const most = ctx.limits.maxMarkdownTableCells;
+  let drawn = 0;
+  return limitTree(ctx, root, (block) => {
+    const texts = markdownTexts(block, ctx.limits);
+    const cells = texts.reduce((sum, text) => sum + markdownCells(text), 0);
+    if (drawn + cells > most)
+      return {
+        code: "markdown_cells_limit_exceeded",
+        message: `Block "${block.id}" is over the limit of ${most} table cells in the markdown of the document`,
+      };
+    drawn += cells;
+    return undefined;
+  });
 }
 
 /**

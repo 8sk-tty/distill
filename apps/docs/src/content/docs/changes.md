@@ -74,6 +74,10 @@ description: "v1 の中で変わること、変わらないこと。"
 - 考察の `highlights` と `concerns` は、それぞれ 100 項目まで描く（`limits.maxInsightItems` で変えられる）。残りは「他 N 件」と出す
 - `transform` の `filter` の `contains` と、`filters` の `search` の `defaultValue` は、200 文字まで。超えた条件や値は使わない
 
+## 1.0.0 の rc.6 で狭めたもの
+
+- markdown の文章が描く表は、文書全体で 100,000 セルまで（`limits.maxMarkdownTableCells` で変えられる）。超えるブロックは代替表示になる。寛容な検証では警告、厳格モードと `distill validate` ではエラー
+
 ## 変更の書き方
 
 v1.0 の後の changeset は、次のように書きます。

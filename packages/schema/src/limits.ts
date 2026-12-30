@@ -36,6 +36,11 @@ export interface DistillLimits {
    * virtualization, and the rows on paper.
    */
   maxTableCells: number;
+  /**
+   * Cells of the tables that every markdown text in the document may draw together, header included.
+   * 100 characters of an address that a reference (`[text][name]`) repeats count as one more.
+   */
+  maxMarkdownTableCells: number;
   maxSeriesPerChart: number;
   /** Slides, on screen and on paper. */
   maxSlides: number;
@@ -57,6 +62,7 @@ export const DEFAULT_LIMITS: Readonly<DistillLimits> = Object.freeze({
   maxPointsPerChart: 10_000,
   maxTotalReplicas: 2_000,
   maxTableCells: 125_000,
+  maxMarkdownTableCells: 100_000,
   maxSeriesPerChart: 500,
   maxSlides: 1_000,
 });

@@ -3,11 +3,11 @@
  * compared with the tree the renderer's parser makes: it may be above, never below.
  */
 import { expect, test } from "bun:test";
-import { markdownCells } from "@8sk-tty/distill-schema/internal";
+import { MARKDOWN_MAX_CODE_POINTS, markdownCells } from "@8sk-tty/distill-schema/internal";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { MARKDOWN_MAX_CODE_POINTS } from "../src/blocks/markdown/limits.ts";
+import { tooHeavyToParse } from "../src/blocks/markdown/limits.ts";
 
 interface Node {
   type: string;
@@ -124,9 +124,12 @@ test("random text is never underestimated", () => {
   expect(drawing).toBeGreaterThan(300);
 });
 
-test("a text the renderer may still parse is counted", () => {
+test("a text is counted exactly as long as the renderer still parses it", () => {
   const table = "|a|b|\n|-|-|\n";
   // Two UTF-16 units per code point: the longest string within the renderer's limit.
   const pairs = "😀".repeat(MARKDOWN_MAX_CODE_POINTS - table.length);
+  expect(tooHeavyToParse(table + pairs)).toBe(false);
   expect(markdownCells(table + pairs)).toBeGreaterThan(0);
+  expect(tooHeavyToParse(`${table}${pairs}a`)).toBe(true);
+  expect(markdownCells(`${table}${pairs}a`)).toBe(0);
 });

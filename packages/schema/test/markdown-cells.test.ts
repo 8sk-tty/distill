@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markdownCells } from "../src/markdown-cells.ts";
+import { MARKDOWN_MAX_CODE_POINTS, markdownCells } from "../src/markdown-cells.ts";
 
 const row = (cells: number) => `|${"a|".repeat(cells)}`;
 const rule = (cells: number) => `|${"-|".repeat(cells)}`;
@@ -52,8 +52,13 @@ describe("markdownCells", () => {
     expect(markdownCells(`${table}\n\n${links}`)).toBe(20_000);
   });
 
-  test("a text too long to be parsed draws no table", () => {
-    expect(markdownCells(`${row(2)}\n${rule(2)}\n${"a".repeat(40_000)}`)).toBe(0);
+  test("a text too long to be parsed draws no table: the limit is in code points", () => {
+    const table = `${row(2)}\n${rule(2)}\n\n`;
+    const rest = MARKDOWN_MAX_CODE_POINTS - table.length;
+    for (const char of ["a", "😀"]) {
+      expect(markdownCells(table + char.repeat(rest))).toBe(2);
+      expect(markdownCells(table + char.repeat(rest + 1))).toBe(0);
+    }
   });
 
   test("stays quick on text made to be read again and again", () => {
@@ -73,8 +78,9 @@ describe("markdownCells", () => {
       "]:<a ]:b ",
     ];
     const start = performance.now();
-    for (const shape of shapes) markdownCells(shape.repeat(40_000 / shape.length));
-    // About 5 ms each; quadratic work on one of them would take seconds.
+    for (const shape of shapes)
+      markdownCells(shape.repeat(MARKDOWN_MAX_CODE_POINTS / shape.length));
+    // A few ms each; quadratic work on one of them would take seconds.
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });

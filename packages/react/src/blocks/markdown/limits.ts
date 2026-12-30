@@ -3,19 +3,13 @@
  * full but undecorated. They bound the work of the shapes known to be slow (markers in one line,
  * emphasis delimiters, addresses written without link syntax), not the time of every source.
  */
+import { MARKDOWN_MAX_CODE_POINTS, MAX_CELLS_PER_TEXT } from "@8sk-tty/distill-schema/internal";
 import { pairsTooSlowly, readsAddressesTooSlowly } from "./cost.ts";
 
-/** The longest source that is parsed, in code points. */
-export const MARKDOWN_MAX_CODE_POINTS = 20_000;
 /** The most container markers in a row that a line may open with and still be parsed. */
 const MAX_LINE_MARKERS = 100;
 /** The deepest node of a parsed tree that is still drawn, in levels below the root. */
 export const MARKDOWN_MAX_DEPTH = 100;
-/**
- * The most table cells drawn, over all tables of a text and with the header. A cell that is written
- * takes two characters, so only tables with missing cells come near it.
- */
-const MAX_TABLE_CELLS = 10_000;
 /** The most characters of addresses drawn for references: the longest definition times their number. */
 const MAX_REFERENCED_CHARACTERS = 1_000_000;
 
@@ -60,7 +54,9 @@ export function remarkTreeLimits() {
         longest = Math.max(longest, (node.url?.length ?? 0) + (node.title?.length ?? 0));
       for (const child of children) stack.push([child, depth + 1]);
     }
-    if (cells > MAX_TABLE_CELLS) throw new RangeError("markdown: too many table cells");
+    // Over all tables of the text, with their headers. A cell that is written takes two characters, so
+    // only tables with missing cells come near it.
+    if (cells > MAX_CELLS_PER_TEXT) throw new RangeError("markdown: too many table cells");
     if (references * longest > MAX_REFERENCED_CHARACTERS)
       throw new RangeError("markdown: too much text behind its references");
   };

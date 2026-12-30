@@ -334,6 +334,7 @@
         "\"insight_items_limit_exceeded\"",
         "\"insight_ref_not_found\"",
         "\"locale_invalid\"",
+        "\"markdown_cells_limit_exceeded\"",
         "\"period_invalid\"",
         "\"renderer_too_old\"",
         "\"repeat_invalid\"",
@@ -469,6 +470,10 @@
           "type": "number"
         },
         "maxTableCells": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxMarkdownTableCells": {
           "optional": false,
           "type": "number"
         },
@@ -3977,6 +3982,18 @@
         ]
       }
     },
+    "too many markdown table cells": {
+      "tolerant": {
+        "markdown_cells_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "markdown_cells_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
     "text too long": {
       "tolerant": {
         "string_too_long": [
@@ -4132,6 +4149,7 @@
     "limits.maxPointsPerChart": 10000,
     "limits.maxTotalReplicas": 2000,
     "limits.maxTableCells": 125000,
+    "limits.maxMarkdownTableCells": 100000,
     "limits.maxSeriesPerChart": 500,
     "limits.maxSlides": 1000,
     "repeat.props.max": 24,

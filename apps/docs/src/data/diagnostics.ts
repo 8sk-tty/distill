@@ -173,6 +173,10 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     "印刷する行を減らす。画面の分も入らない表は「表の量が上限を超えたため、表示していません」になる",
   ),
+  markdown_cells_limit_exceeded: forward(
+    "semantic",
+    "そのブロックは「文章の中の表の量が上限を超えたため、表示していません」になる",
+  ),
   diagnostics_truncated: row(
     "semantic",
     ["error", "warning"],

@@ -87,7 +87,7 @@ export {
   type RowCut,
   type Truncation,
 } from "./limits.ts";
-export { markdownCells } from "./markdown-cells.ts";
+export { MARKDOWN_MAX_CODE_POINTS, markdownCells, MAX_CELLS_PER_TEXT } from "./markdown-cells.ts";
 export { MAX_COUNTED, parseForQueries, type ParsedDocument } from "./parse.ts";
 export type { RepeatBlock } from "./blocks/schemas.ts";
 export { holdsAllRows, type Dataset } from "./dataset.ts";

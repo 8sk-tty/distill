@@ -763,14 +763,21 @@ describe("limits that add up over the document", () => {
     props: {},
     print: { maxRows: 1_000 },
   }));
+  // Each draws 10 columns × 1,000 lines.
+  const texts = Array.from({ length: 11 }, (_, i) => ({
+    id: `m${i}`,
+    type: "markdown",
+    props: { content: `|${"a|".repeat(10)}\n|${"-|".repeat(10)}${"\n|a".repeat(999)}` },
+  }));
   const text = JSON.stringify({
     version: "1",
     meta: { title: "t" },
     datasets: { d: { type: "inline", columns, rows } },
-    root: { id: "root", type: "grid", children: [chart, ...repeats, ...tables] },
+    root: { id: "root", type: "grid", children: [chart, ...repeats, ...tables, ...texts] },
   });
   const expected: Diagnostic["code"][] = [
     "chart_series_limit_exceeded",
+    "markdown_cells_limit_exceeded",
     "replicas_limit_exceeded",
     "table_cells_limit_exceeded",
   ];

@@ -533,6 +533,11 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     shown: "そのグラフは「系列が多すぎるため、グラフを表示していません」になる",
     check: (d) => expect(statuses(d)).toEqual(["invalid"]),
   },
+  markdown_cells_limit_exceeded: {
+    ...frozen("too many markdown table cells"),
+    shown: "そのブロックは「文章の中の表の量が上限を超えたため、表示していません」になる",
+    check: (d) => expect(statuses(d)).toEqual(["invalid"]),
+  },
   table_cells_limit_exceeded: {
     ...frozen("too many table cells"),
     shown:

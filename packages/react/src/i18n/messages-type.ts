@@ -270,6 +270,8 @@ export interface Messages {
   chartTooManySeries: string;
   /** In place of a table after `maxTableCells`. */
   tableLimit: string;
+  /** In place of a block whose markdown tables come after `maxMarkdownTableCells`. */
+  markdownTableLimit: string;
   /** In place of a `repeat` after `maxTotalReplicas`. */
   repeatLimit: string;
   /** When the slides end at `maxSlides`. `{count}` is how many are shown. */
