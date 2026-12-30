@@ -1,5 +1,11 @@
 # @8sk-tty/distill-schema
 
+## 1.0.0-rc.4
+
+### Patch Changes
+
+- 74e8c71: 互換性を約束する範囲を、ドキュメントの「変更の規則」と README に明記しました。`package.json` に、対応する Node.js の版（`engines`。22 以上）、問い合わせ先（`bugs`）、`keywords` を足しました。
+
 ## 1.0.0-rc.3
 
 ### Minor Changes
