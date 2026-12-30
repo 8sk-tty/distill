@@ -42,6 +42,7 @@ import {
   type PrintPath,
 } from "../fixtures/print-structure.ts";
 import { parsePdf, type PdfPage } from "../fixtures/pdf.ts";
+import { replaceDocument } from "../fixtures/replace-document.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 test.use({ viewport: { width: 1000, height: 1200 } });
@@ -77,8 +78,8 @@ test.describe("the expected headings are the screen's", () => {
 });
 
 /**
- * The two pictures of m3-parts are 1x1 data URIs. This serves the sample with `width` / `height` declared on them,
- * so each is drawn at a real size. A request it does not catch leaves them 1px, which `imageSizeViolations` reports.
+ * The two pictures of m3-parts are 1x1 data URIs. This gives the page the sample with `width` / `height` declared on
+ * them, so each is drawn at a real size. A page that kept its own sample would leave them 1px, which `imageSizeViolations` reports.
  */
 async function declareImageSize(page: Page): Promise<void> {
   const sample = JSON.parse(
@@ -89,12 +90,7 @@ async function declareImageSize(page: Page): Promise<void> {
     node.children?.forEach((child) => resize(child as typeof node));
   };
   resize(sample.root as Parameters<typeof resize>[0]);
-  await page.route(/\/samples\/clean\/m3-parts\.json/, (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: `export default ${JSON.stringify(sample)};`,
-    }),
-  );
+  await replaceDocument(page, "clean/m3-parts", sample);
 }
 
 for (const path of PRINT_PATHS) {

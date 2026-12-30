@@ -1,5 +1,5 @@
 // Slides mode together with filters, `when` and the slots, in a browser. Spec: e2e/tests/slides-gaps.spec.ts.
-// URL: /slides-gaps.html (a dev-server page like bare-blocks.html; it is not in the build's inputs).
+// URL: /slides-gaps.html (a page of the browser tests only: vite.config.ts).
 // `?doc=<path>`: the document, served by the spec with page.route. The mode is "slides".
 // `?editable=1`: the renderer is `editable` with an `onBlockEdit` that does nothing, so blocks have their edit forms.
 // `?header=short|tall`: a `blockHeader` slot, the default header alone or with 200 px below it. The `slots`

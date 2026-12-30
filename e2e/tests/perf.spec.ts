@@ -16,9 +16,9 @@
 //
 // Interval: from navigation start (performance.now() origin in the page) to the first moment a [data-distill-root]
 // has data-distill-ready="true" (a MutationObserver in the page records performance.now() as probe.readyAttrAt).
-// It includes: the HTML, the module graph from the Vite dev server (a warm-up run populates its transform cache first),
+// It includes: the HTML, the bundled page (development build, not minified; a warm-up run comes first),
 // the fetch and JSON.parse of the 5 MB document (probe.docAt), the schema validation, the render under StrictMode,
-// and the fonts + two frames gate. The numbers are therefore Vite DEV mode with StrictMode, not a production build.
+// and the fonts + two frames gate. The numbers are therefore React's development build with StrictMode, not a production build.
 // `ready - docAt` is the part the product owns (validation + render + gate).
 import os from "node:os";
 import { expect, type Page, test } from "@playwright/test";

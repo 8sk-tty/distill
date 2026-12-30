@@ -1,8 +1,7 @@
 // M9 (docs/design/v1/m9.md 3.1, 3.4, 3.7): what the limits cut, and what the reader is told about it, in a real
 // browser: on screen, in the three print paths and in slides. The documents are built here; the page is
-// e2e/fixtures/limits/page.js, which passes `limits` to the renderer.
+// apps/playground/limits.html, which passes `limits` to the renderer.
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
@@ -10,10 +9,9 @@ import { parsePdf } from "../fixtures/pdf.ts";
 const ROOT = "[data-distill-root]";
 const READY = `${ROOT}[data-distill-ready="true"]`;
 const SLIDE = "[data-distill-slide]";
-const PAGE_PATH = "/e2e-fixtures/limits.html";
+const PAGE_PATH = "/limits.html";
 const DOC_PATH = "/e2e-fixtures/limits.json";
 const API = "https://data.example.test/api/sales.json";
-const SCRIPT = `/@fs${join(import.meta.dirname, "../fixtures/limits/page.js")}`;
 
 const ROWS_CUT = "Too much data. Rows shown, from the top: 3";
 const VALUES_CUT = "Too much data. Some columns or values are not shown";
@@ -95,13 +93,6 @@ async function open(
   /** The rows of the url dataset are not answered before this resolves. */
   gate: Promise<void> = Promise.resolve(),
 ): Promise<void> {
-  // a playground page with its script swapped: the dev server's HTML carries the preamble the sources need
-  await page.route(`**${PAGE_PATH}*`, async (route) => {
-    const url = new URL("/slides-gaps.html", route.request().url()).href;
-    const response = await route.fetch({ url });
-    const body = (await response.text()).replace("/src/e2e/slides-gaps.tsx", SCRIPT);
-    await route.fulfill({ response, body });
-  });
   await page.route(`**${DOC_PATH}`, (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }),
   );

@@ -22,6 +22,7 @@
 //   shadow=1          mount inside an open shadow root on #root (document styles do not reach it);
 //                     shadow=styled moves the page's stylesheets into that root, as a host that supports it would
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
+//   resolver=filtering  the page resolvers apply the `in` filters over twelve fixed orders (filtering-resolver.ts)
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
 //   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer when the value is valid; an invalid value is
 //                       dropped (the prop is left out, so the Renderer's default applies)
@@ -58,6 +59,7 @@ import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
 import { fakeAdapters, useSwappableAdapters } from "./chart-adapter-fixture.tsx";
 import { buildCursorResolvers } from "./cursor-fixture.ts";
 import { type EditRecord, makeEditHost } from "./edit-host.ts";
+import { filteringResolver } from "./filtering-resolver.ts";
 import { type CursorFixture, controlledProps, NO_STATE, readUrlProps } from "./url-props.ts";
 
 declare global {
@@ -238,7 +240,10 @@ function refColumns(doc: unknown, cursor: boolean): Map<string, Column[]> {
 function buildResolvers(doc: unknown): Record<string, Resolver> {
   const out = Object.create(null) as Record<string, Resolver>;
   for (const [sourceKey, columns] of refColumns(doc, false))
-    out[sourceKey] = instrumented(mockResolver(columns, rows), sourceKey);
+    out[sourceKey] = instrumented(
+      params.get("resolver") === "filtering" ? filteringResolver : mockResolver(columns, rows),
+      sourceKey,
+    );
   return out;
 }
 

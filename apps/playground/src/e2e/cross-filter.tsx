@@ -1,5 +1,5 @@
 // Chart cross-filter and chart `onBlockClick` in a browser. Spec: e2e/tests/cross-filter.spec.ts.
-// URL: /cross-filter.html (a dev-server page like bare-blocks.html; it is not in the build's inputs).
+// URL: /cross-filter.html (a page of the browser tests only: vite.config.ts).
 // Default: samples/clean/m5-cross-filter.json, uncontrolled, with `onBlockClick`.
 // `?palette=colorblind|grayscale`: the palette preset.
 // `?state=controlled`: the host holds the state and never changes it. `?handler=none`: no `onBlockClick`.

@@ -2,11 +2,12 @@
 // entries, page breaks, slides and resolver queries, and the three print paths follow the same state.
 //  - The document is the filters sample with its own blocks, served with page.route.
 //  - `target="print"`, Ctrl+P, report, preview and slides run on e2e.html; button print on e2e-print.html,
-//    whose built-in document is swapped at the network level.
+//    with this document in the place of its own.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
+import { replaceDocument } from "../fixtures/replace-document.ts";
 import { SAMPLES_DIR } from "../fixtures/samples.ts";
 
 const DOC_URL = "/__e2e__/when.json";
@@ -209,12 +210,7 @@ for (const [name, q, check] of [
     const doc = document();
     // The fixture page has one resolver, named "remote".
     doc.datasets.orders.sourceKey = "remote";
-    await page.route(/\/e2e-print\/button-print\.json/, (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: `export default ${JSON.stringify(doc)};`,
-      }),
-    );
+    await replaceDocument(page, "button-print", doc);
     await page.addInitScript(() => {
       const w = window as unknown as E2eWindow;
       w.__printCalls = 0;

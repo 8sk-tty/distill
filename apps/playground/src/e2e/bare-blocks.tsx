@@ -2,7 +2,7 @@
 // context. A story or an isolated harness does exactly this. `packages/react/test/blocks-bare-render.test.tsx` covers the
 // server render, where effects never run; this page runs them in a browser, so the no-context branch of
 // `useBlockDiagnostic` (it reports nowhere and does nothing) is exercised. Spec: e2e/tests/bare-blocks.spec.ts.
-// URL: /bare-blocks.html (a dev-server page like spike-s1.html; it is not in the build's inputs).
+// URL: /bare-blocks.html (a page of the browser tests only: vite.config.ts).
 // Test ids: bare-chart-line, bare-chart-pie, bare-image-ok, bare-image-blocked, bare-kpi, bare-table.
 // `window.__bare.settled` records each reportSettled call (block id → status): the image block calls it from an effect
 // right after its diagnostic effect, so a recorded call means the block's effects ran.

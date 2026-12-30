@@ -13,15 +13,14 @@
 // LTR (the figure element gets dir="ltr"); the legend, title and notes of the block stay RTL (m3.md 7-2a). If a later
 // Recharts fixes this, the "plain" / "mirrored" assertions below fail and say so: re-run S1 then.
 //
-// NOT part of the normal run: it is skipped unless E2E_SPIKES=1. The probe page loads Recharts through Vite's
-// dependency pre-bundle, whose URL changes when the optimizer is cold, which can break a CI shard. The spec and the
-// page stay in the repo for re-running when Recharts is upgraded:
+// NOT part of the normal run: it is skipped unless E2E_SPIKES=1, because it probes Recharts and not Distill. The spec and
+// the page stay in the repo for re-running when Recharts is upgraded:
 //   E2E_SPIKES=1 pnpm --filter distill-e2e exec playwright test --project=chromium spike-s1
 import { expect, type Page, test } from "@playwright/test";
 
 test.skip(
   !process.env.E2E_SPIKES,
-  "spike, not part of the normal run: set E2E_SPIKES=1 to re-run the S1 probe (it depends on Vite's pre-bundle URL)",
+  "spike, not part of the normal run: set E2E_SPIKES=1 to re-run the S1 probe",
 );
 
 const KINDS = ["bar", "line", "area", "pie", "donut", "combo", "dual"] as const;

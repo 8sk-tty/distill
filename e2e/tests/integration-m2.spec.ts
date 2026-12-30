@@ -34,42 +34,13 @@ test.describe("every clean sample renders in the Playground", () => {
         });
 });
 
-/**
- * Appended to the Playground's sample module: its mock resolver ignores `filters`, this one applies
- * the `in` conditions, so that the rows of an exported file can be checked. Twelve orders; every
- * fourth one, from the first, is in the North.
- */
-const FILTERING_RESOLVER = `
-mockResolver = () => {
-  const regions = ["North", "South", "East", "West"];
-  const orders = Array.from({ length: 12 }, (_, i) => ({
-    orderId: "ORD-" + (i + 1),
-    customer: "Customer " + (i + 1),
-    region: regions[i % 4],
-    status: "paid",
-    amount: 100 + i,
-    orderedAt: "2026-02-" + String(28 - i) + "T00:00:00Z",
-  }));
-  return async ({ page, pageSize, filters = [] }) => {
-    const rows = orders.filter((row) =>
-      filters.every((filter) =>
-        filter.conditions.every((c) => c.op !== "in" || c.value.includes(row[c.field])),
-      ),
-    );
-    return { rows: rows.slice(page * pageSize, (page + 1) * pageSize), total: rows.length };
-  };
-};
-`;
-
 test.describe("filters × CSV export", () => {
   test.use({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
 
   test("the file of a ref table has the rows the active filter leaves", async ({ page }) => {
-    await page.route(/\/src\/samples\.ts/, async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: `${await response.text()}\n${FILTERING_RESOLVER}` });
-    });
-    await page.goto(`${e2eUrl("clean/filters-dashboard", { width: 1280 })}&csvExport=1`);
+    // Twelve orders; every fourth one, from the first, is in the North.
+    const url = e2eUrl("clean/filters-dashboard", { width: 1280 });
+    await page.goto(`${url}&csvExport=1&resolver=filtering`);
     await expect(page.locator(READY)).toBeVisible();
     const table = page.locator('[data-distill-block="orders-table"]');
     await expect(table).toContainText("ORD-2");

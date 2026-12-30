@@ -1,7 +1,7 @@
 // One slot wrapper (`BlockHeaderSlot`) in a browser, where error boundaries run: when a slot that threw gets
 // another chance. No block renders the wrappers through <DistillRenderer> yet, so the page gives the wrapper the
 // contexts itself. Spec: e2e/tests/slot-reset.spec.ts.
-// URL: /slot-reset.html (a dev-server page like bare-blocks.html; it is not in the build's inputs).
+// URL: /slot-reset.html (a page of the browser tests only: vite.config.ts).
 // `?inline=1`: the slot is a new, always-throwing component on every render, and `emit` re-renders the host.
 // `window.__slot` counts the slot's render attempts and the `{kind:"render"}` events; `broken` makes `Flaky` throw.
 import { type ReactNode, StrictMode, useState } from "react";

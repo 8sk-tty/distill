@@ -123,7 +123,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # playground は dev サーバーの predev が CSS を作り、JS はソースを読む。spec は Node から react のソースを import し、
+      # playground の e2e スクリプトが CSS を作り、JS はソースからまとめる。spec は Node から react のソースを import し、
       # それが schema パッケージの dist を読むので、schema だけ先にビルドする
       - run: pnpm --filter @8sk-tty/distill-schema build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps firefox webkit

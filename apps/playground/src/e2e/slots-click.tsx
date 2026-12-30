@@ -1,6 +1,6 @@
 // `slots` and `onBlockClick` (design v1/m5.md 3.3, 3.4) through the real blocks of <DistillRenderer>, in a browser,
 // where error boundaries run. Specs: e2e/tests/slots.spec.ts, e2e/tests/block-click.spec.ts.
-// URL: /slots-click.html (a dev-server page like slot-reset.html; it is not in the build's inputs).
+// URL: /slots-click.html (a page of the browser tests only: vite.config.ts).
 // Query: `slots=custom|throw|bare` (bare: the header slot drops `children`), `wrap=label|link` (the renderer inside
 // such a host element), `shadow=1` (inside a shadow root), `click=1` (give `onBlockClick`), `throwClick=1` (the handler throws),
 // `target=print`, `mode=dashboard|report|slides`, `big=1` (500 rows: virtual table), `rows=1` (no cards on a

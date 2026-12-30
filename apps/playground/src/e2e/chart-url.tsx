@@ -1,6 +1,6 @@
 // A chart and a table on `url` datasets in a browser: the retry of a failed chart, and slides whose url
 // is refused; and a print tree with a custom block that waits for its rows. Spec: e2e/tests/chart-url-retry.spec.ts.
-// URL: /chart-url.html (a dev-server page like cross-filter.html; it is not in the build's inputs).
+// URL: /chart-url.html (a page of the browser tests only: vite.config.ts).
 // The host's `urlHandler` calls `fetch`, so the spec answers (and counts) the calls with `page.route`.
 // Default: a dashboard with one bar chart. `?slot=error`: a `blockError` slot with its own button.
 // `?mode=slides`: a deck with a table and a chart. `?allowed=none`: `allowedUrls` is empty.

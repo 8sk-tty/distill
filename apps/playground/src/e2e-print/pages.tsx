@@ -7,22 +7,32 @@ import {
   type Row,
 } from "@8sk-tty/distill";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { replacedDocument } from "../replaced-document.ts";
 import { samples } from "../samples.ts";
-import doc from "./button-print.json";
+import buttonPrint from "./button-print.json";
+
+const doc: unknown = replacedDocument("button-print", buttonPrint);
 
 declare global {
   interface Window {
     /** Resolver calls of the "remote" dataset, in order. */
-    __printProbe?: { resolverCalls: { purpose: string; page: number; pageSize: number }[] };
+    __printProbe?: {
+      resolverCalls: { purpose: string; page: number; pageSize: number; filters: unknown }[];
+    };
   }
 }
 
 const REMOTE_TOTAL = 30;
 
-/** 30 generated rows; every call is recorded on window.__printProbe (purpose included). */
+/** 30 generated rows; every call is recorded on window.__printProbe (purpose and filters included). */
 function remoteResolver(): Resolver {
-  return async ({ page, pageSize, purpose }) => {
-    (window.__printProbe ??= { resolverCalls: [] }).resolverCalls.push({ purpose, page, pageSize });
+  return async ({ page, pageSize, purpose, filters }) => {
+    (window.__printProbe ??= { resolverCalls: [] }).resolverCalls.push({
+      purpose,
+      page,
+      pageSize,
+      filters,
+    });
     const rows: Row[] = [];
     for (let i = page * pageSize; i < Math.min((page + 1) * pageSize, REMOTE_TOTAL); i++)
       rows.push({ id: `remote-${i + 1}`, value: (i + 1) * 10 });
