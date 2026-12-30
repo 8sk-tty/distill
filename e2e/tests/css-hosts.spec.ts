@@ -6,6 +6,7 @@
 // Reference for (a): the e2e playground page (/e2e.html, width=960) of this worktree's own server. It loads only
 // styles.css and has no host CSS at all, which is the "isolated" case; the plain host cannot be the reference because
 // it is deliberately aggressive (element selectors). Both render the same document in a 960 px wide box.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -188,6 +189,24 @@ async function openReference(page: Page, pg: Pg): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** The host's CSS after the change 既知の制約 26 asks for: the v3 reset in its own layer, or element selectors that skip Distill. */
+function fixedHostCss(host: Host, css: string): string {
+  if (host === "tw3") {
+    const dir = join(REPO_ROOT, "e2e/hosts/tw3");
+    const args = ["-c", "tailwind.config.cjs", "-i", "src/host-layered.css"];
+    const out = execFileSync(join(dir, "node_modules/.bin/tailwindcss"), args, {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    expect(out).toMatch(/@layer host \{[\s\S]*border-width: 0/);
+    return out;
+  }
+  const out = css.replace(/^(h3|table) \{/gm, "$1:not(.ds-root *) {");
+  expect(out.match(/:not\(\.ds-root \*\)/g)).toHaveLength(2);
+  return out;
+}
+
 const DISTILL = { tree: ["[data-distill-root]"] };
 const CHROME = { self: ["html", "body", ".host-header"], tree: ["[data-host=chrome]"] };
 
@@ -287,8 +306,8 @@ function builtProperties(): Map<
  *       Distill's ds: utilities (padding, borders, font-weight on button/li/section/h3/select/td/th).
  *   D3  tw3: its UNLAYERED preflight (`*{border:0 solid}`, `button,select{padding:0}`, `h1-h6{font-weight:inherit}`) beats every
  *       Distill rule in @layer, in either order and with the @layer statement.
- *   D4  plain: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) beat Distill's layered rules
- *       in either order.
+ *   D4  plain: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) reach Distill in either order.
+ *       Distill does not set these properties itself, so a layer for the host's CSS does not help either.
  *
  * Repro (needs `pnpm build` first), for example D1:
  *   PLAYGROUND_PORT=5189 HOST_PORT_BASE=5389 E2E_HOSTS=1 pnpm --filter distill-e2e exec playwright test --project=chromium "css-hosts.*tw4.*\\(a\\).*before, dashboard\\)"
@@ -300,7 +319,7 @@ const D_TW4_LAYER_ORDER =
 const D_TW3_UNLAYERED =
   "D3: Tailwind v3 host: its UNLAYERED preflight (`*{border:0 solid}`, `button,select{padding:0}`, `h1-h6{font-weight:inherit}`) beats every Distill rule in @layer, in either order and with the @layer statement";
 const D_PLAIN_ELEMENT_SELECTORS =
-  "D4: plain host: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) beat Distill's layered rules in either order";
+  "D4: plain host: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) reach Distill in either order";
 const A_DEFECTS: Record<string, string> = {
   "tw4/before/none": D_TW4_LAYER_ORDER,
   "tw3/before/none": D_TW3_UNLAYERED,
@@ -364,6 +383,29 @@ for (const host of HOSTS) {
               lines,
               `Distill styles that differ from the isolated reference (${lines.length})`,
             ).toEqual([]);
+          });
+        }
+
+        // The ways out of D3 and D4 written in packages/react/README.md, 既知の制約 26.
+        if (host !== "tw4") {
+          test(`(a) Distill unchanged (${order}, ${pg}, the host follows 既知の制約 26)`, async ({
+            page,
+          }) => {
+            // The order of layers is fixed by the sheet that loads first, so the v3 way out needs the host's CSS first.
+            test.fail(
+              host === "tw3" && order === "before",
+              "`@layer host, distill` comes too late",
+            );
+            await openReference(page, pg);
+            const reference = await snapshot(page, DISTILL);
+            expect(reference.length).toBeGreaterThan(20);
+            await page.route("**/host.css", async (route) => {
+              const css = await (await route.fetch()).text();
+              await route.fulfill({ contentType: "text/css", body: fixedHostCss(host, css) });
+            });
+            await openHost(page, host, { order, distill: true, page: pg });
+            const actual = await snapshot(page, DISTILL);
+            expect(diff(reference, actual)).toEqual([]);
           });
         }
 
