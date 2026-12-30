@@ -2488,7 +2488,11 @@ function limitTableCells(
   return tree;
 }
 
-/** The texts of a block that are drawn as markdown. A repeat has none: its template cannot hold one. */
+/**
+ * The texts of a block that are drawn as markdown. A repeat has none: its template cannot hold one.
+ * Highlights and concerns count although a table in them shows as plain text: the renderer builds
+ * its cells before it unwraps them, which takes about as long as drawing the table.
+ */
 function markdownTexts(block: Block, limits: DistillLimits): string[] {
   if (block.type === "markdown") return [block.props.content];
   if (block.type === "callout") return block.props.format === "markdown" ? [block.props.body] : [];

@@ -38,7 +38,8 @@ export interface DistillLimits {
   maxTableCells: number;
   /**
    * Cells of the tables that every markdown text in the document may draw together, header included.
-   * 100 characters of an address that a reference (`[text][name]`) repeats count as one more.
+   * 100 characters of an address that a reference (`[text][name]`) repeats count as one more. A
+   * table in an insight's highlights or concerns counts too, though it shows as plain text.
    */
   maxMarkdownTableCells: number;
   maxSeriesPerChart: number;
