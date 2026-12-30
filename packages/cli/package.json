@@ -9,6 +9,17 @@
     "directory": "packages/cli"
   },
   "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/cli#readme",
+  "bugs": "https://github.com/8sk-tty/distill/issues",
+  "keywords": [
+    "cli",
+    "dashboard",
+    "report",
+    "json-schema",
+    "validation"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "type": "module",
   "bin": {
     "distill": "./dist/bin.js"

@@ -60,6 +60,14 @@ jobs:
       - run: pnpm --filter distill-host-tw4 typecheck:dist
       - run: pnpm --filter @8sk-tty/distill-schema smoke
       - run: pnpm check:consumers
+      # engines に書いた下限の Node で、schema・CLI・サーバー描画が動くことを確かめる（下限を変えたら、ここも変える）
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.0.0
+      - run: node scripts/check-node-floor.mjs
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       # バッチのサンプルを、ビルドした schema パッケージで実行する（出力は厳格モードで検証され、診断があれば失敗する）
       - name: batch samples
         run: |

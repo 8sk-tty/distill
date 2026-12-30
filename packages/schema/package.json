@@ -8,6 +8,17 @@
     "directory": "packages/schema"
   },
   "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/schema#readme",
+  "bugs": "https://github.com/8sk-tty/distill/issues",
+  "keywords": [
+    "dashboard",
+    "report",
+    "json-schema",
+    "validation",
+    "zod"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
