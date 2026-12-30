@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/v1.json",
   "version": "1",
+  "minRenderer": "0.3.0",
   "meta": {
     "title": "KPI comparisons beyond three",
     "locale": "en-US",
