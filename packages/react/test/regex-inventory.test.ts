@@ -189,7 +189,7 @@ const EXPECTED: readonly string[] = [
   String.raw`react/src/edit/limits.ts /\r?\n/`,
   String.raw`react/src/filters/date-range.tsx /^[1-9]\d{3}-/`,
   String.raw`react/src/filters/search.tsx RegExp(UNSAFE_TEXT`,
-  String.raw`react/src/filters/summary.tsx /\{(\w+)\}/g`,
+  String.raw`react/src/filters/summary.tsx /\{(\w+)\}/`,
   String.raw`react/src/i18n/index.ts /\uffe5/g`,
   String.raw`react/src/i18n/index.ts /\{(\w+)\}/g`,
   String.raw`react/src/i18n/index.ts /^(\d{4})-(\d{2})-(\d{2})$/`,
