@@ -554,7 +554,7 @@ export interface DataRequest {
 
 export type UseDataset = (request: DataRequest | undefined) => DatasetState | undefined;
 
-export { filtersKey } from "@8sk-tty/distill-schema/internal";
+export { filtersKey } from "./filters-key.ts";
 
 /**
  * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is

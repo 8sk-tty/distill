@@ -70,7 +70,7 @@ export {
   type CheckedFilter,
   type FilterStateDiagnostic,
 } from "./filter-state.ts";
-export { filtersKey, queryKey } from "./filters-key.ts";
+export { filterKey, filtersKey, queryKey } from "./filters-key.ts";
 export {
   completePageSize,
   DEFAULT_PRINT_MAX_ROWS,

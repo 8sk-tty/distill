@@ -149,12 +149,14 @@ export function resolveDatasetFilters(
 
 /**
  * True while the rows shown are not all the rows of the dataset: a filter changes them, or they are
- * those of one `replica` of a repeat. A total row is hidden then.
+ * those of one `replica` of a repeat. A total row is hidden then. `resolve` is for a caller that keeps
+ * the resolved lists.
  */
 export function isDatasetFiltered(
   datasetId: string,
   source: FilterSource,
   replica?: ReplicaAddress,
+  resolve = resolveDatasetFilters,
 ): boolean {
-  return replica !== undefined || resolveDatasetFilters(datasetId, source).length > 0;
+  return replica !== undefined || resolve(datasetId, source).length > 0;
 }

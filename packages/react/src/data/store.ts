@@ -392,8 +392,9 @@ class Consumer implements DatasetConsumer {
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
     this.orderBy = joinEffectiveSort(request.sortPrefix, this.sort);
+    // Before the copy: the key of a filter is kept by its object, which the blocks share.
+    this.filterKey = filtersKey(request.filters);
     this.filters = structuredClone(request.filters);
-    this.filterKey = filtersKey(this.filters);
     this.transform =
       request.transform === undefined ? undefined : structuredClone(request.transform);
     this.transformKey = transformKey(this.transform);
