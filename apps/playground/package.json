@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "pree2e": "pnpm --filter @8sk-tty/distill run build:css",
-    "e2e": "NODE_ENV=development vite build --mode development --outDir node_modules/.e2e && vite preview --outDir node_modules/.e2e",
+    "e2e": "NODE_ENV=development vite build --mode development --outDir node_modules/.e2e-${PLAYGROUND_PORT:-5173} && vite preview --outDir node_modules/.e2e-${PLAYGROUND_PORT:-5173}",
     "test": "bun test --conditions=distill-source",
     "typecheck": "tsc -p tsconfig.json"
   },

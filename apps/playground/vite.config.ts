@@ -13,6 +13,8 @@ export default defineConfig(({ command, mode }) => {
   // page as some 400 modules, and a test opens a page about 3,000 times. The mode keeps React's development build, whose
   // warnings the specs listen for (e2e/tests/react-development.spec.ts); the code is neither minified nor lowered, so
   // that it stays what the dev server would send.
+  // The script names its output folder after the port: Vite refuses a second preview of one project, but only after the
+  // second build, which would already have emptied the folder that the running tests are served from.
   const forTests = command === "build" && mode === "development";
   return {
     plugins: [react()],
