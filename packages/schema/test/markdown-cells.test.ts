@@ -35,7 +35,7 @@ describe("markdownCells", () => {
     expect(markdownCells(`[a] [a] [a]\n\n[a]: ${address}`)).toBe(40);
   });
 
-  test("a list of definitions counts its longest one, not the whole list", () => {
+  test("a list of definitions counts each one by its own length", () => {
     const list = Array.from({ length: 100 }, (_, n) => `[${n}]: https://example.com/${n}`);
     expect(markdownCells(list.join("\n"))).toBeLessThan(100);
   });

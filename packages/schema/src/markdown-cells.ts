@@ -108,7 +108,7 @@ interface Brackets {
 }
 
 /**
- * The most references to a definition. A reference is counted at the `[` of the label it names. That
+ * The references of a text, never fewer than it has. A reference is counted at the `[` of the label it names. That
  * is every `[`, but those that cannot name one: an empty box, a footnote, and the text of an inline
  * link. What is not plainly one of these counts.
  */
