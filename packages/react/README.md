@@ -941,8 +941,8 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 
 1.x の間、次のものは追加だけにする。削除・改名・意味の変更は 2.0 で行う。全体は[変更の規則](../../apps/docs/src/content/docs/changes.md#約束するもの)。
 
-- 約束する: 公開の export と型、props とその既定値、`messages` のキー、`--distill-*` の変数の名前、診断のコード、`@layer distill` という名前、`data-distill-ready` と `data-distill-errors`
-- 約束しない: `ds:` のクラスと DOM の構造、`--ds-*`、上の 2 つ以外の `data-distill-*`、診断の `message` と画面の文言、色や余白の値、`@8sk-tty/distill-schema/internal`
+- 約束する: 公開の export と型、props とその既定値、`messages` のキー、`--distill-*` の変数の名前、診断のコード、`@layer distill` という名前、ルート要素の `ds-root` クラスと `data-distill-ready`・`data-distill-errors`
+- 約束しない: `ds:` のクラスと、ルート要素より内側の DOM の構造、`--ds-*`、上の 2 つ以外の `data-distill-*`、診断の `message` と画面の文言、色や余白の値、`@8sk-tty/distill-schema/internal`
 
 ## 関連
 

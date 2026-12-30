@@ -32,7 +32,7 @@ description: "v1 の中で変わること、変わらないこと。"
 | 診断 | コード、区分、寛容と厳格の重さを変えない |
 | `messages` | キーを残す |
 | CSS | `--distill-*` の変数の名前と、`@layer distill` の名前を残す |
-| ルート要素の属性 | `data-distill-ready` と `data-distill-errors` を残す |
+| ルート要素 | `ds-root` クラスと、属性 `data-distill-ready`・`data-distill-errors` を残す。Distill の表示はすべて、このクラスの要素の中に出す |
 | 動く環境 | React・zod・Node.js の対応範囲を狭めない |
 
 次の追加は 1.x でも行います。網羅的な `switch` や、型の全項目を自分で書くコードは、直しが要ることがあります。
@@ -46,7 +46,7 @@ description: "v1 の中で変わること、変わらないこと。"
 次のものは、どの版でも変わることがあります。コード・CSS・テストから頼らないでください。
 
 - `@8sk-tty/distill-schema/internal`（ほかの Distill のパッケージのための入口）
-- `ds:` で始まるクラス、`--ds-*` の変数、DOM の構造、上の 2 つ以外の `data-distill-*`
+- `ds:` で始まるクラス、`--ds-*` の変数、ルート要素より内側の DOM の構造、上の 2 つ以外の `data-distill-*`
 - 診断の `message` と、`messages` で上書きしていない画面の文言
 - 色・余白の既定の値と、それによる改ページの位置。変えるときは変更履歴に「見た目の変更」と書く
 - `registry/` からコピーした部品。コピーした後は利用者のコードで、更新は届かない
