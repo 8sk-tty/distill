@@ -66,6 +66,15 @@ const SHAPES = [
   `- [a]\n\n  [a]:\n  <${long}>\n  "${long}"`,
   `[a]\n\n[a]: <> "${long} ${long}"`,
   `[a]\n\n[a]: \u00a0${long}\u00a0${long}`,
+  `[^a b]\n\n[^a b]: ${long}`,
+  // Many of each: the bracket of the definition itself counts too, and would hide a missed one.
+  `${"[^1][a](b) ".repeat(50)}\n\n[a]: ${long}`,
+  `${"[ ][a](b) ".repeat(50)}\n\n[a]: ${long}`,
+  `${"[a](b c) ".repeat(50)}\n\n[a]: ${long}`,
+  `${"| [a](b|c) |\n|-|-|\n\n".repeat(50)}[a]: ${long}`,
+  `${"[^1] ".repeat(50)}\n\n[ ^1]: ${long}`,
+  `${"[^1] ".repeat(50)}\n\n[a]: b\n    [^1]: ${long}`,
+  `[^1]\n\n[^1]: [a]: ${long}\n\n[a]`,
 ];
 
 test("the shapes that draw a table or repeat an address are drawn, and not underestimated", () => {
@@ -101,6 +110,14 @@ const PIECES = [
   "\n\n[a]: ",
   "[a]:\n",
   "[^1]: ",
+  "[^1]",
+  "[^a b]",
+  "\n\n[^a b]: ",
+  "[a](b)",
+  "](b)",
+  "[ ]",
+  "`",
+  "!",
   "```\n",
   "<!--",
   "&amp;",

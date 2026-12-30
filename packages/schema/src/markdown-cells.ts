@@ -14,6 +14,8 @@ export const MARKDOWN_MAX_CODE_POINTS = 20_000;
 export const MAX_CELLS_PER_TEXT = 10_000;
 /** The characters of a repeated address that count as one cell. */
 const CHARACTERS_PER_CELL = 100;
+/** Below the longest footnote label of the parser (999). A longer one counts as an address. */
+const FOOTNOTE_LABEL_MAX = 900;
 
 const isSpace = (char: string | undefined) => char === " " || char === "\t";
 
@@ -64,8 +66,78 @@ function nextIndex(source: string, matches: (index: number) => boolean): Int32Ar
   return next;
 }
 
-/** The characters of the longest definition (`[label]: address "title"`), with what is between. */
-function longestDefinition(source: string, lines: readonly string[]): number {
+/** The index of the first character from `from` on that ends a run of `inside`. */
+function runEnd(source: string, from: number, inside: (char: string) => boolean): number {
+  let end = from;
+  while (end < source.length && inside(source[end] as string)) end += 1;
+  return end;
+}
+
+const isBlankChar = (char: string) => isSpace(char) || char === "\n";
+/** Text that is over at the first `]` whatever surrounds it: no code, HTML, escape, cell or line. */
+const isPlainText = (char: string) => !"[]\\`<>|\n".includes(char);
+/** An address the parser reads to the first `)`. */
+const isPlainAddress = (char: string) => char > " " && !"()[]\\`<>|\"'\u007F".includes(char);
+const isFootnoteLabel = (char: string) => !isBlankChar(char) && !"[]\\".includes(char);
+
+/** Whether `open` starts a line, after at most three spaces: more, and `[^1]:` may be an address. */
+function startsLine(source: string, open: number): boolean {
+  let start = open;
+  while (open - start < 3 && source[start - 1] === " ") start -= 1;
+  return start === 0 || source[start - 1] === "\n";
+}
+
+/**
+ * The most references to a definition, and the closing brackets of the footnote definitions, which
+ * give no address. A reference is counted at the `[` of the label it names. That is every `[`, but
+ * those that cannot name one: an empty box, a footnote, and the text of an inline link. What is not
+ * plainly one of these counts.
+ */
+function scanBrackets(source: string): { references: number; footnotes: ReadonlySet<number> } {
+  const footnotes = new Set<number>();
+  let references = 0;
+  let calls = 0;
+  /** `[ ^1]: address` and the like: a definition that `[^1]` names. */
+  let caretDefinition = false;
+  for (let open = source.indexOf("["); open >= 0; open = source.indexOf("[", open + 1)) {
+    const first = runEnd(source, open + 1, (char) => isBlankChar(char) || char === ">");
+    if (source[first] === "^") {
+      const close = runEnd(source, first + 1, isFootnoteLabel);
+      const label = close - first - 1;
+      const footnote =
+        first === open + 1 && source[close] === "]" && label > 0 && label <= FOOTNOTE_LABEL_MAX;
+      if (!footnote) {
+        caretDefinition = true;
+        references += 1;
+        continue;
+      }
+      calls += 1;
+      if (source[close + 1] !== ":") continue;
+      if (startsLine(source, open)) footnotes.add(close);
+      else caretDefinition = true;
+      continue;
+    }
+    if (source[runEnd(source, open + 1, isSpace)] === "]") continue;
+    const close = runEnd(source, open + 1, isPlainText);
+    // After a `]`, this is the label of a reference whose text came before.
+    const inline =
+      source[open - 1] !== "]" &&
+      source.startsWith("](", close) &&
+      source[runEnd(source, close + 2, isPlainAddress)] === ")";
+    if (!inline) references += 1;
+  }
+  return { references: caretDefinition ? references + calls : references, footnotes };
+}
+
+/**
+ * The characters of the longest definition (`[label]: address "title"`), with what is between.
+ * `footnotes`: the closing brackets of labels that define a footnote instead.
+ */
+function longestDefinition(
+  source: string,
+  lines: readonly string[],
+  footnotes: ReadonlySet<number>,
+): number {
   const escaped = new Uint8Array(source.length + 1);
   for (let index = 0; index < source.length; index += 1)
     if (source[index] === "\\" && !escaped[index]) escaped[index + 1] = 1;
@@ -100,6 +172,7 @@ function longestDefinition(source: string, lines: readonly string[]): number {
 
   let longest = 0;
   for (let at = source.indexOf("]:"); at >= 0; at = source.indexOf("]:", at + 2)) {
+    if (footnotes.has(at)) continue;
     const start = at + 2;
     const address = pastGap(start);
     let end = wordEnd[address] as number;
@@ -117,9 +190,8 @@ function longestDefinition(source: string, lines: readonly string[]): number {
 
 function repeatedCharacters(source: string, lines: readonly string[]): number {
   if (!source.includes("]:")) return 0;
-  let references = 0;
-  for (let at = source.indexOf("["); at >= 0; at = source.indexOf("[", at + 1)) references += 1;
-  return references * longestDefinition(source, lines);
+  const { references, footnotes } = scanBrackets(source);
+  return references === 0 ? 0 : references * longestDefinition(source, lines, footnotes);
 }
 
 /** The cells `text` counts for: those of its tables, and one per 100 characters its references repeat. */

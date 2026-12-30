@@ -29,9 +29,14 @@ function fill(template: string, parts: Record<string, ReactNode>): ReactNode {
   return createElement(Fragment, null, ...pieces);
 }
 
+/** As an array of children: a host may allow more values than a call takes arguments. */
 function join(items: readonly ReactNode[], separator: string): ReactNode {
-  const pieces = items.flatMap((item, i) => (i === 0 ? [item] : [separator, item]));
-  return createElement(Fragment, null, ...pieces);
+  return items.map((item, i) => (
+    <Fragment key={i}>
+      {i > 0 && separator}
+      {item}
+    </Fragment>
+  ));
 }
 
 /** A label or one value: a right-to-left one must not move the marks and items after it. */

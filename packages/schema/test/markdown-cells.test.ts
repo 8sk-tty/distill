@@ -52,6 +52,26 @@ describe("markdownCells", () => {
     expect(markdownCells(`${table}\n\n${links}`)).toBe(20_000);
   });
 
+  test("footnotes, inline links and task boxes repeat no address", () => {
+    const note = "あ".repeat(2_000);
+    const links = "[x](https://example.com/a?b=c#d) ".repeat(100);
+    expect(markdownCells(`${links}\n\n[^1]\n\n[^1]: ${note}`)).toBe(0);
+    expect(markdownCells(`${"[^1] ".repeat(100)}\n\n[^1]: ${note}`)).toBe(0);
+    // One reference among them: its address, 200 characters with the space before it.
+    const address = "b".repeat(199);
+    const boxes = "- [ ] task\n".repeat(100);
+    expect(markdownCells(`${boxes}\n${links}[^1] [a]\n\n[^1]: ${note}\n\n[a]: ${address}`)).toBe(4);
+  });
+
+  test("what only looks like a footnote or an inline link still counts", () => {
+    const address = "b".repeat(899);
+    // A label with a space is no footnote.
+    expect(markdownCells(`[^a b]\n\n[^a b]: ${address}`)).toBeGreaterThanOrEqual(9);
+    // The link text of a reference, and an address with a space in it.
+    expect(markdownCells(`[^1][a](b)\n\n[a]: ${address}`)).toBeGreaterThanOrEqual(9);
+    expect(markdownCells(`[a](b c)\n\n[a]: ${address}`)).toBeGreaterThanOrEqual(9);
+  });
+
   test("a text too long to be parsed draws no table: the limit is in code points", () => {
     const table = `${row(2)}\n${rule(2)}\n\n`;
     const rest = MARKDOWN_MAX_CODE_POINTS - table.length;
@@ -76,6 +96,11 @@ describe("markdownCells", () => {
       ">",
       "[",
       "]:<a ]:b ",
+      "[^a",
+      "[^1]: ",
+      "[ ",
+      "[a](b",
+      "[a](b)",
     ];
     const start = performance.now();
     for (const shape of shapes)
