@@ -87,15 +87,35 @@ function startsLine(source: string, open: number): boolean {
   return start === 0 || source[start - 1] === "\n";
 }
 
+/** What two labels share when one names the other: at least as much as in the parser. */
+const labelKey = (label: string) =>
+  label
+    .replaceAll("\t", " ")
+    .replaceAll("\0", "\uFFFD")
+    .split(" ")
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .toUpperCase();
+
+interface Brackets {
+  /** The keys of the labels that plainly are one, once per reference. */
+  labels: string[];
+  /** The references whose label is not plain: each may name any definition. */
+  unclear: number;
+  /** The closing brackets of the footnote definitions, which give no address. */
+  footnotes: ReadonlySet<number>;
+}
+
 /**
- * The most references to a definition, and the closing brackets of the footnote definitions, which
- * give no address. A reference is counted at the `[` of the label it names. That is every `[`, but
- * those that cannot name one: an empty box, a footnote, and the text of an inline link. What is not
- * plainly one of these counts.
+ * The most references to a definition. A reference is counted at the `[` of the label it names. That
+ * is every `[`, but those that cannot name one: an empty box, a footnote, and the text of an inline
+ * link. What is not plainly one of these counts.
  */
-function scanBrackets(source: string): { references: number; footnotes: ReadonlySet<number> } {
+function scanBrackets(source: string): Brackets {
   const footnotes = new Set<number>();
-  let references = 0;
+  const labels: string[] = [];
+  let unclear = 0;
   let calls = 0;
   /** `[ ^1]: address` and the like: a definition that `[^1]` names. */
   let caretDefinition = false;
@@ -108,7 +128,7 @@ function scanBrackets(source: string): { references: number; footnotes: Readonly
         first === open + 1 && source[close] === "]" && label > 0 && label <= FOOTNOTE_LABEL_MAX;
       if (!footnote) {
         caretDefinition = true;
-        references += 1;
+        unclear += 1;
         continue;
       }
       calls += 1;
@@ -124,20 +144,39 @@ function scanBrackets(source: string): { references: number; footnotes: Readonly
       source[open - 1] !== "]" &&
       source.startsWith("](", close) &&
       source[runEnd(source, close + 2, isPlainAddress)] === ")";
-    if (!inline) references += 1;
+    if (inline) continue;
+    if (source[close] === "]") labels.push(labelKey(source.slice(open + 1, close)));
+    else unclear += 1;
   }
-  return { references: caretDefinition ? references + calls : references, footnotes };
+  return { labels, unclear: caretDefinition ? unclear + calls : unclear, footnotes };
+}
+
+/** The key of the label that ends at `close`, when it is plain; undefined when it is not. */
+function definedLabel(source: string, close: number): string | undefined {
+  let open = close - 1;
+  while (open >= 0 && isPlainText(source[open] as string)) open -= 1;
+  return source[open] === "[" && source[open - 1] !== "\\"
+    ? labelKey(source.slice(open + 1, close))
+    : undefined;
+}
+
+interface Definitions {
+  longest: number;
+  /** The longest of those whose label is not plain: any reference may name it. */
+  unclear: number;
+  /** The longest for each key of a plain label. */
+  byLabel: ReadonlyMap<string, number>;
 }
 
 /**
- * The characters of the longest definition (`[label]: address "title"`), with what is between.
+ * The characters of the definitions (`[label]: address "title"`), with what is between.
  * `footnotes`: the closing brackets of labels that define a footnote instead.
  */
-function longestDefinition(
+function measureDefinitions(
   source: string,
   lines: readonly string[],
   footnotes: ReadonlySet<number>,
-): number {
+): Definitions {
   const escaped = new Uint8Array(source.length + 1);
   for (let index = 0; index < source.length; index += 1)
     if (source[index] === "\\" && !escaped[index]) escaped[index + 1] = 1;
@@ -170,7 +209,9 @@ function longestDefinition(
     "(": closing(")"),
   };
 
+  const byLabel = new Map<string, number>();
   let longest = 0;
+  let unclear = 0;
   for (let at = source.indexOf("]:"); at >= 0; at = source.indexOf("]:", at + 2)) {
     if (footnotes.has(at)) continue;
     const start = at + 2;
@@ -184,14 +225,22 @@ function longestDefinition(
     const close = titles[source[title] ?? ""]?.[title + 1];
     if (close !== undefined && close < (blank[title] as number)) end = close + 1;
     longest = Math.max(longest, end - start);
+    const label = definedLabel(source, at);
+    if (label === undefined) unclear = Math.max(unclear, end - start);
+    else byLabel.set(label, Math.max(byLabel.get(label) ?? 0, end - start));
   }
-  return longest;
+  return { longest, unclear, byLabel };
 }
 
 function repeatedCharacters(source: string, lines: readonly string[]): number {
   if (!source.includes("]:")) return 0;
-  const { references, footnotes } = scanBrackets(source);
-  return references === 0 ? 0 : references * longestDefinition(source, lines, footnotes);
+  const { labels, unclear, footnotes } = scanBrackets(source);
+  if (labels.length === 0 && unclear === 0) return 0;
+  const definitions = measureDefinitions(source, lines, footnotes);
+  let characters = unclear * definitions.longest;
+  for (const label of labels)
+    characters += Math.max(definitions.byLabel.get(label) ?? 0, definitions.unclear);
+  return characters;
 }
 
 /** The cells `text` counts for: those of its tables, and one per 100 characters its references repeat. */

@@ -40,6 +40,28 @@ describe("markdownCells", () => {
     expect(markdownCells(list.join("\n"))).toBeLessThan(100);
   });
 
+  test("a reference counts the definition its label names, not the longest one", () => {
+    const signed = `https://example.com/${"s".repeat(1_979)}`;
+    const ids = Array.from({ length: 100 }, (_, n) => `n${n}`);
+    const cited = ids.map((id) => `[text][${id}]`).join(" ");
+    const list = ids.map((id) => `[${id}]: https://example.com/${id}`).join("\n");
+    // 100 short addresses, twice (the label of the definition counts), and the long one twice.
+    expect(markdownCells(`${cited} [z]\n\n${list}\n[z]: ${signed}`)).toBeLessThan(100);
+  });
+
+  test("labels name each other over case, spaces and tabs", () => {
+    const address = "b".repeat(999);
+    for (const label of ["A b", " a  b ", "a\tB"])
+      expect(markdownCells(`[${label}]\n\n[a b]: ${address}`)).toBe(20);
+  });
+
+  test("a label that is not plain may name any definition, and be named by any reference", () => {
+    const address = "b".repeat(999);
+    expect(markdownCells(`[a\nb]\n\n[a b]: ${address}`)).toBe(20);
+    expect(markdownCells(`[a b]\n\n[a\nb]: ${address}`)).toBe(20);
+    expect(markdownCells(`[a\\]]\n\n[a\\]]: ${address}`)).toBeGreaterThanOrEqual(10);
+  });
+
   test("the title of a definition counts, over lines too", () => {
     expect(markdownCells(`[a]\n\n[a]: b "${"t\n".repeat(500)}"`)).toBeGreaterThanOrEqual(20);
   });
@@ -101,6 +123,8 @@ describe("markdownCells", () => {
       "[ ",
       "[a](b",
       "[a](b)",
+      "[a][a]: ",
+      "a]:",
     ];
     const start = performance.now();
     for (const shape of shapes)

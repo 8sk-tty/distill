@@ -13,24 +13,28 @@ interface Node {
   type: string;
   children?: Node[];
   align?: unknown[] | null;
+  identifier?: string;
   url?: string;
   title?: string | null;
 }
 
 function drawn(text: string) {
   let cells = 0;
-  let references = 0;
-  let longest = 0;
+  const references: string[] = [];
+  /** The first definition of a label counts, as in the parser. */
+  const definitions = new Map<string, number>();
+  const key = (node: Node) => (node.identifier ?? "").toUpperCase();
   const walk = (node: Node): void => {
     if (node.type === "table") cells += (node.align?.length ?? 0) * (node.children?.length ?? 0);
-    if (node.type === "linkReference" || node.type === "imageReference") references += 1;
-    if (node.type === "definition")
-      longest = Math.max(longest, (node.url?.length ?? 0) + (node.title?.length ?? 0));
+    if (node.type === "linkReference" || node.type === "imageReference") references.push(key(node));
+    if (node.type === "definition" && !definitions.has(key(node)))
+      definitions.set(key(node), (node.url?.length ?? 0) + (node.title?.length ?? 0));
     for (const child of node.children ?? []) walk(child);
   };
   const plugin = () => (tree: unknown) => walk(tree as Node);
   renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm, plugin]}>{text}</Markdown>);
-  return { cells, repeated: references * longest };
+  const repeated = references.reduce((sum, name) => sum + (definitions.get(name) ?? 0), 0);
+  return { cells, repeated };
 }
 
 /** What the text draws, in the unit of the estimate. */
@@ -75,6 +79,23 @@ const SHAPES = [
   `${"[^1] ".repeat(50)}\n\n[ ^1]: ${long}`,
   `${"[^1] ".repeat(50)}\n\n[a]: b\n    [^1]: ${long}`,
   `[^1]\n\n[^1]: [a]: ${long}\n\n[a]`,
+  // Labels that name each other without being written alike, beside a short definition.
+  ...[
+    ["A  b", "a b"],
+    ["a\tb", "a b"],
+    ["a\nb", "a b"],
+    ["a b", "a\nb"],
+    ["ß", "SS"],
+    ["ϴ", "θ"],
+    ["İ", "i\u0307"],
+    ["a\0", "a\uFFFD"],
+    ["a\u00a0b", "a\u00a0B"],
+    ["a\\]", "a\\]"],
+    ["a`", "a`"],
+    ["a<b", "a<b"],
+    ["a&amp;", "a&amp;"],
+  ].map(([name, label]) => `${`[x][${name}] `.repeat(50)}\n\n[c]: d\n[${label}]: ${long}`),
+  `> ${"[x][a\n> b] ".repeat(50)}\n\n[a b]: ${long}`,
 ];
 
 test("the shapes that draw a table or repeat an address are drawn, and not underestimated", () => {
@@ -84,7 +105,7 @@ test("the shapes that draw a table or repeat an address are drawn, and not under
       enough: true,
     });
   // Guards the comparison: nearly all of them do draw something.
-  expect(SHAPES.filter((shape) => actual(drawn(shape)) > 0).length).toBeGreaterThanOrEqual(22);
+  expect(SHAPES.filter((shape) => actual(drawn(shape)) > 0).length).toBeGreaterThanOrEqual(35);
 });
 
 const PIECES = [
@@ -112,6 +133,14 @@ const PIECES = [
   "[^1]: ",
   "[^1]",
   "[^a b]",
+  "[A]",
+  "[x][b]",
+  "[b\na]",
+  "[B  a]",
+  "\n\n[b]: ",
+  "\n\n[b a]: ",
+  "\n\n[b\na]: ",
+  "\\[b]: ",
   "\n\n[^a b]: ",
   "[a](b)",
   "](b)",
