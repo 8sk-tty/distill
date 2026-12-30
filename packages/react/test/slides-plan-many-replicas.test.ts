@@ -49,6 +49,37 @@ describe("large cells", () => {
     expect(measured).toBeLessThan(count * 100);
   }, 60_000);
 
+  test.each([
+    // The blocks alone are too high: no number of rows helps.
+    ["too high without the tables", 300, 100],
+    // The blocks leave room for a few rows: the cell is high only because of the tables.
+    ["high only because of the tables", 300, 1],
+  ])(
+    "a cell with many blocks and a repeat is not probed block by block: %s",
+    (_, count, height) => {
+      const blocks = Array.from({ length: count }, (_, i) => md(`m${i}`));
+      let measured = 0;
+      const plan = planSlides({
+        document: parse(
+          beside([
+            stack("many", "vertical", blocks, { props: { direction: "vertical", gap: "none" } }),
+            repeat("r", { max: 4 }),
+          ]),
+        ),
+        tables,
+        measure: {
+          block: (node) => {
+            measured++;
+            return node.status === "ok" && node.block.id?.startsWith("m") ? height : undefined;
+          },
+        },
+      });
+      expect(plan.slides.length).toBeGreaterThan(0);
+      expect(measured).toBeLessThan(count * 100);
+    },
+    60_000,
+  );
+
   test("the replicas of a repeat are made once, not once per probe", () => {
     const repeats = Array.from({ length: 5 }, (_, i) => repeat(`r${i}`));
     let formatted = 0;

@@ -515,6 +515,10 @@ function fewestEntries(facts: TableFacts): number {
 
 type Probe = Pick<Context, "replicaCaps" | "ignored" | "beside">;
 
+/** Side by side, the least that any side takes: never more than any other probe counts there. */
+const least = (sides: readonly Side[]): number =>
+  sides.length > 0 ? lowest(sides.map((s) => s.height)) : 0;
+
 const holdsPath = (outer: string, path: string): boolean =>
   path === outer || path.startsWith(`${outer}.`);
 
@@ -567,6 +571,11 @@ export function largestCaps(
   // Nothing to cut: no probe is worth laying the cell out for.
   if (fewest.size === 0) return undefined;
   const paths = new Set(replicas.map((r) => r.node.path));
+  // Each probe lays the whole cell out, so one that answers for all replicas or all blocks comes first.
+  // Too high with no replica drawn at all: no replica fits, so every table is cut to its fewest.
+  if (!fits({ replicaCaps: new Map(), ignored: paths, beside: least })) return fewest;
+  // Everything fits with the tables at their fewest: so does each replica and each block alone.
+  const allFit = fits({ replicaCaps: fewest, ignored: new Set(), beside: leavingOut(new Set()) });
   const hopeless = new Set<string>();
   const shut = new Set<BlockNode>();
   let able: { path: string; low: number; rows: number }[] = [];
@@ -575,6 +584,10 @@ export function largestCaps(
   for (const { node } of replicas) {
     const facts = factsOf(node, ctx);
     const low = fewest.get(node.path) ?? 0;
+    if (allFit) {
+      if (facts && low > 0) able.push({ path: node.path, low, rows: facts.rows });
+      continue;
+    }
     const alone: Probe = {
       replicaCaps: new Map(low > 0 ? [[node.path, low]] : []),
       ignored: { has: (path: string) => path !== node.path && paths.has(path) },
@@ -585,11 +598,16 @@ export function largestCaps(
       if (low > 0) stuck.set(node.path, low);
     } else if (facts && low > 0) able.push({ path: node.path, low, rows: facts.rows });
   }
+  // What stands beside the tables matters only to a table that can be cut.
+  if (able.length === 0) return stuck.size > 0 ? stuck : undefined;
   const floors = new Map(able.map((r) => [r.path, r.low]));
-  for (const block of blocks) {
-    const probe = { replicaCaps: floors, ignored: hopeless, beside: towards(block.path, shut) };
-    if (!fits(probe)) shut.add(block);
-  }
+  const atFloors = (beside: Probe["beside"]) =>
+    fits({ replicaCaps: floors, ignored: hopeless, beside });
+  // Too high even with nothing side by side counted: no block fits, so neither do the tables in them.
+  if (!allFit && !atFloors(() => 0)) return new Map([...stuck, ...floors]);
+  // Each block alone, unless they all fit together.
+  if (!allFit && !(hopeless.size > 0 && atFloors(leavingOut(shut))))
+    for (const block of blocks) if (!atFloors(towards(block.path, shut))) shut.add(block);
   able = able.filter((r) => {
     const out = [...shut].some((block) => holdsPath(block.path, r.path));
     if (out) stuck.set(r.path, r.low);
@@ -613,13 +631,13 @@ export function largestCaps(
   const lows = able.map((r) => r.low);
   const shared = highest(lows);
   const roomy = holds(at(shared));
-  const least = roomy ? shared : lowest(lows);
-  if (!roomy && !holds(at(least))) {
+  const lowestCap = roomy ? shared : lowest(lows);
+  if (!roomy && !holds(at(lowestCap))) {
     for (const r of able) stuck.set(r.path, r.low);
     return stuck;
   }
   const most = roomy ? highest(able.map((r) => r.rows - 1)) : shared - 1;
-  const common = search(least, most, (cap) => holds(at(cap)));
+  const common = search(lowestCap, most, (cap) => holds(at(cap)));
   const caps = at(common);
   for (const repeat of new Set(able.map((r) => withoutReplica(r.path)))) {
     const own = able.filter((r) => withoutReplica(r.path) === repeat);
