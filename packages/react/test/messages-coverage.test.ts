@@ -120,7 +120,13 @@ const M9_KEYS = [
   "chartTooManyPoints",
 ];
 
-const M10_KEYS = ["chartTooManySeries", "tableLimit", "repeatLimit", "slidesTruncated"];
+const M10_KEYS = [
+  "chartTooManySeries",
+  "tableLimit",
+  "repeatLimit",
+  "slidesTruncated",
+  "omittedItems",
+];
 
 /** Placeholders each template must carry (the renderer fills these). */
 const PLACEHOLDERS: Record<string, string[]> = {
@@ -141,6 +147,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
   rowsTruncated: ["count"],
   blocksTruncated: ["count"],
   slidesTruncated: ["count"],
+  omittedItems: ["count"],
   filtersDropped: ["count"],
 };
 

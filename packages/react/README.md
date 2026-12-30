@@ -855,6 +855,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxOptionsPerFilter` | 1,000 | 1 つのフィルタの選択肢（データから作るものも含む） | そのフィルタを使えなくする | `filter_options_limit_exceeded` |
 | `maxRepeatInstances` | 100（最大） | `repeat` の複製（文書の `max` を省くと 24 のまま） | 上限を 100 より下げたとき、`max` をそこまで下げる。文書の `max` が 100 を超えるときは代替表示 | `repeat_limit_exceeded`（100 を超えるときは `block_invalid`） |
 | `maxClaimsPerInsight` | 50（最大） | 1 つの考察の `claims` | 上限を 50 より下げたとき、先頭から上限までを照合する。50 を超えて書くと、その `claims` は全部使わない | `claims_limit_exceeded`（50 を超えるときは `field_dropped`） |
+| `maxInsightItems` | 100 | 1 つの考察の `highlights` と `concerns`（それぞれ） | 先頭から上限までを描き、「他 N 件」と示す。文書には全部残る | `insight_items_limit_exceeded` |
 | `maxCharts` | 300 | チャート（`repeat` の中は複製の数だけ数える） | 後ろのチャートを代替表示 | `charts_limit_exceeded` |
 | `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
 | `maxTotalReplicas` | 2,000 | 文書のすべての `repeat` が作る複製の合計 | 残りの数まで `max` を下げる。残りが無ければ `repeat` を代替表示 | `replicas_limit_exceeded` |
@@ -862,7 +863,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxSeriesPerChart` | 500 | 1 つのチャートの系列 | そのチャートを代替表示 | `chart_series_limit_exceeded` |
 | `maxSlides` | 1,000 | スライド（画面と印刷で同じ） | 先頭から上限までを出し、知らせを付ける | `slides_limit_exceeded` |
 
-- `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。何を切ったかは `ParsedDocument.truncated` で分かる
+- `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。解析で切ったものは `ParsedDocument.truncated` で分かる（描くときに切る `maxInsightItems` は、診断だけ）
 - 診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
 - 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
 - 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい

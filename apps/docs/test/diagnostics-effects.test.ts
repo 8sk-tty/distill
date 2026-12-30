@@ -509,6 +509,11 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
       expect(props(d).claims).toEqual([written.root.children[0]!.props.claims[0]]);
     },
   },
+  insight_items_limit_exceeded: {
+    ...frozen("too many insight items"),
+    shown: "先頭から上限までを描き、残りは件数だけを示す（文書には残る）",
+    check: (d) => expect(props(d).highlights).toHaveLength(2),
+  },
   charts_limit_exceeded: {
     ...frozen("too many charts"),
     shown: "上限より後のグラフは「グラフの数が上限を超えたため、表示していません」になる",

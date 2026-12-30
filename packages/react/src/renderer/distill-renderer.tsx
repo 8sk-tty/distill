@@ -507,7 +507,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           });
         }
     });
-    const { maxPointsPerChart, maxSlides } = resolveLimits(limits);
+    const { maxPointsPerChart, maxInsightItems, maxSlides } = resolveLimits(limits);
     const manyCharts = useMemo(
       () =>
         doc !== undefined &&
@@ -518,6 +518,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       () => ({
         dataPurpose: purpose,
         maxPointsPerChart,
+        maxInsightItems,
         maxSlides,
         manyCharts,
         // a slide plan needs every row of a table, not the pages a scroller would ask for
@@ -535,6 +536,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       }),
       [
         maxPointsPerChart,
+        maxInsightItems,
         maxSlides,
         manyCharts,
         purpose,

@@ -110,7 +110,7 @@ const transform = (at: string): Texts => ({
   }),
   ...fields(`${at}/properties/filter/items`, {
     field: "条件にする列の `key`",
-    op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致",
+    op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致（200 文字まで）",
     value:
       "比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない条件は、その条件だけ取り除いて `transform_invalid` を出す（厳格モードではエラー）",
   }),

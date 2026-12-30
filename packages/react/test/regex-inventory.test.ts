@@ -118,6 +118,8 @@ const CALLS: Record<string, readonly RegExp[]> = {
 };
 
 const EXPECTED: readonly string[] = [
+  String.raw`cli/src/text.ts /#(?=#)/g`,
+  String.raw`cli/src/text.ts /^(\s*):(?=:)/`,
   String.raw`cli/src/text.ts /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
   String.raw`cli/src/text.ts /[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu`,
   String.raw`cli/src/validate.ts /[\uD800-\uDBFF]$/`,

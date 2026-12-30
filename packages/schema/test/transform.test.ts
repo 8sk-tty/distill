@@ -310,6 +310,9 @@ describe("opValueProblem (one rule for conditional formats and transforms)", () 
     ok("ne", "string", "a");
     ok("in", "string", ["a", "b"]);
     ok("contains", "string", "a");
+    // Counted in characters, not UTF-16 units.
+    ok("contains", "string", "😀".repeat(200));
+    bad("contains", "string", "a".repeat(201));
     bad("gt", "string", "a");
     bad("lte", "string", "a");
     bad("eq", "string", 1);

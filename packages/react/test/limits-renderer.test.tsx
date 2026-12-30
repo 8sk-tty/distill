@@ -930,3 +930,42 @@ describe("print.maxRows lowered by maxTableCells", () => {
     expect(v.text()).not.toContain("r210");
   });
 });
+
+describe("maxInsightItems", () => {
+  const long = (texts: string) =>
+    doc(
+      [
+        {
+          id: "i",
+          type: "insight",
+          props: {
+            summary: "s",
+            highlights: Array.from({ length: 5 }, (_, i) => ({ text: `${texts}${i}` })),
+          },
+        },
+      ],
+      inlineDataset,
+    );
+  const omitted = interpolate(MESSAGES.omittedItems, { count: "3" });
+
+  test.each([{ mode: "report" }, { mode: "report", target: "print" }] as const)(
+    "draws the first items and says how many are left out: %j",
+    async (view) => {
+      const v = await mount({ document: long("h"), limits: { maxInsightItems: 2 }, ...view });
+      expect(v.text()).toContain("h1");
+      expect(v.text()).not.toContain("h2");
+      expect(v.text()).toContain(omitted);
+      expect(v.codes()).toEqual(["insight_items_limit_exceeded"]);
+    },
+  );
+
+  test("draws every item, and no such line, at the limit", async () => {
+    const v = await mount({
+      document: long("h"),
+      limits: { maxInsightItems: 5 },
+      mode: "report",
+    });
+    expect(v.text()).toContain("h4");
+    expect(v.count("data-distill-omitted")).toBe(0);
+  });
+});

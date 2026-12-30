@@ -331,6 +331,7 @@
         "\"filter_options_limit_exceeded\"",
         "\"filters_limit_exceeded\"",
         "\"format_combination\"",
+        "\"insight_items_limit_exceeded\"",
         "\"insight_ref_not_found\"",
         "\"locale_invalid\"",
         "\"period_invalid\"",
@@ -448,6 +449,10 @@
           "type": "number"
         },
         "maxClaimsPerInsight": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxInsightItems": {
           "optional": false,
           "type": "number"
         },
@@ -3864,6 +3869,18 @@
         ]
       }
     },
+    "too many insight items": {
+      "tolerant": {
+        "insight_items_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "insight_items_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
     "too many rows": {
       "tolerant": {
         "dataset_rows_truncated": [
@@ -4110,6 +4127,7 @@
     "limits.maxOptionsPerFilter": 1000,
     "limits.maxRepeatInstances": 100,
     "limits.maxClaimsPerInsight": 50,
+    "limits.maxInsightItems": 100,
     "limits.maxCharts": 300,
     "limits.maxPointsPerChart": 10000,
     "limits.maxTotalReplicas": 2000,

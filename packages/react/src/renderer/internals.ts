@@ -18,6 +18,8 @@ export interface RendererInternals {
   readyTimeout: number;
   /** `limits.maxPointsPerChart`: a chart with more points is not drawn (m9.md 3.4). */
   maxPointsPerChart: number;
+  /** `limits.maxInsightItems`: a list of an insight stops there (m10-rc5.md 3.2). */
+  maxInsightItems: number;
   /** `limits.maxSlides`: the slides stop there (m10-rc3.md 2.3). */
   maxSlides: number;
   /** The document has too many charts for entrance animations (m9.md 3.4). */

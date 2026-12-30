@@ -75,6 +75,16 @@ export const CASES: Record<string, Case> = {
     ]),
     options: { limits: { maxClaimsPerInsight: 1 } },
   },
+  "too many insight items": {
+    document: doc([
+      {
+        id: "i",
+        type: "insight",
+        props: { summary: "s", highlights: [{ text: "a" }, { text: "b" }] },
+      },
+    ]),
+    options: { limits: { maxInsightItems: 1 } },
+  },
   "too many rows": { document: doc([table()]), options: { limits: { maxRowsPerDataset: 2 } } },
   "too many columns": {
     document: doc([table()]),

@@ -2,7 +2,7 @@
 // are counted through getters, so that the bounds do not depend on the load of the machine.
 import { describe, expect, test } from "bun:test";
 import type { RepeatBlock } from "../src/blocks/schemas.ts";
-import { checkClaims } from "../src/claims.ts";
+import { checkClaims, checkClaimsWith } from "../src/claims.ts";
 import type { Dataset } from "../src/dataset.ts";
 import { filtersWithOptions, hasMoreChoicesThan } from "../src/filter-choices.ts";
 import type { ParsedDocument } from "../src/parse.ts";
@@ -189,6 +189,23 @@ describe("claims", () => {
     expect(found[1]?.message).toContain("25 rows have");
     // The two where columns, and the field of each claim that has its row.
     expect(counter.reads).toBeLessThanOrEqual(4 * ROWS + claims.length);
+  });
+
+  test("read the rows once over many checks that share an index, and anew without one", () => {
+    const claims = [claim({ region: "r1" }, 2)];
+    const reads = (check: (document: ParsedDocument) => unknown, times: number) => {
+      const { rows, counter } = data();
+      const document = documentWith(inline(rows), claims);
+      for (let i = 0; i < times; i++) check(document);
+      return counter.reads;
+    };
+    const sharing = () => {
+      const index = new Map();
+      return (document: ParsedDocument) => checkClaimsWith(index, document);
+    };
+    // Each check still reads the field of the row it found.
+    expect(reads(sharing(), 10)).toBeLessThanOrEqual(reads(sharing(), 1) + 9);
+    expect(reads(checkClaims, 10)).toBe(10 * reads(checkClaims, 1));
   });
 
   test("keep a null, a missing cell and the text of them apart", () => {

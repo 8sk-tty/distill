@@ -578,6 +578,23 @@ describe("repeat, claims, charts", () => {
     expect(child(r, 0).block.props.claims).toHaveLength(2);
   });
 
+  test("maxInsightItems reports each longer list and keeps every item", () => {
+    const input = fixture("claims");
+    const props = input.root.children[0].props;
+    delete props.claims;
+    props.highlights = ["a", "b", "c"].map((text) => ({ text }));
+    const over = { maxInsightItems: 2 };
+    limitCase("insight_items_limit_exceeded", input, { maxInsightItems: 3 }, over);
+    props.concerns = props.highlights;
+    const r = parse(input, { limits: over });
+    expect(r.diagnostics.map((d: { path: unknown[] }) => d.path.at(-1))).toEqual([
+      "highlights",
+      "concerns",
+    ]);
+    expect(child(r, 0).block.props.highlights).toHaveLength(3);
+    expect(child(r, 0).block.props.concerns).toHaveLength(3);
+  });
+
   test("maxCharts counts each replica, and a repeat is not cut in the middle", () => {
     const input = fixture("repeat");
     const chart = input.root.children[0].props.template;

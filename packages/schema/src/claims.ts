@@ -28,10 +28,13 @@ type Match = { count: number; row: Row };
 /** One column, read once: its cells, and for each value the places of the rows that hold it. */
 type Column = { cells: unknown[]; places: Map<unknown, number[]> };
 
-type RowIndex = Map<
-  readonly Row[],
-  { columns: Map<string, Column>; matches: Map<string, Match | undefined> }
->;
+type RowsEntry = { columns: Map<string, Column>; matches: Map<string, Match | undefined> };
+
+/** What was read of each list of rows. It holds as long as nobody changes those rows in place. */
+export interface RowIndex {
+  get(rows: readonly Row[]): RowsEntry | undefined;
+  set(rows: readonly Row[], entry: RowsEntry): unknown;
+}
 
 function entryOf(index: RowIndex, rows: readonly Row[]) {
   let entry = index.get(rows);
@@ -57,7 +60,7 @@ function columnOf(index: RowIndex, rows: readonly Row[], name: string): Column {
 }
 
 /** `find`, once for each `where` of some rows, however many claims share it. */
-function matchOf(
+export function matchOf(
   index: RowIndex,
   rows: readonly Row[],
   where: readonly (readonly [string, unknown])[],
@@ -138,8 +141,20 @@ function claimProblem(
  * not compared: claims describe the text the AI wrote.
  */
 export function checkClaims(document: ParsedDocument, datasetRows: DatasetRows = {}): Diagnostic[] {
+  return checkClaimsWith(new Map(), document, datasetRows);
+}
+
+/**
+ * `checkClaims` with an index the caller keeps. The Renderer checks one insight at a time, and many
+ * insights of a document read the same rows. The public function starts anew on each call, so a host
+ * may change its rows between two calls.
+ */
+export function checkClaimsWith(
+  index: RowIndex,
+  document: ParsedDocument,
+  datasetRows: DatasetRows = {},
+): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const index: RowIndex = new Map();
   const visit = (node: BlockNode, path: DiagnosticPath): void => {
     if (node.status !== "ok") return;
     const { block } = node;

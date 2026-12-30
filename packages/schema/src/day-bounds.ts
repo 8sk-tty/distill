@@ -1,5 +1,6 @@
 // Calendar days -> the bounds a date range filter sends (ADR 0002 D-1, D-5). No dependencies:
 // the offsets of a time zone come from `Intl`.
+import { remember } from "./small-cache.ts";
 
 const DAY = 86_400_000;
 
@@ -37,7 +38,7 @@ function offsetMinutes(t: number, timeZone: string): number {
       minute: "numeric",
       second: "numeric",
     });
-    formats.set(timeZone, format);
+    remember(formats, timeZone, format);
   }
   const parts: Record<string, string> = {};
   for (const p of format.formatToParts(t)) parts[p.type] = p.value;
