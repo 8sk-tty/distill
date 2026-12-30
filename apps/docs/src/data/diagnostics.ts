@@ -153,6 +153,10 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   filter_options_limit_exceeded: forward("semantic", "そのフィルタは使えない"),
   repeat_limit_exceeded: forward("semantic", "`max` を上限まで下げる"),
   claims_limit_exceeded: forward("semantic", "先頭の上限の件数だけを照らし合わせる"),
+  insight_items_limit_exceeded: forward(
+    "semantic",
+    "先頭から上限までを描き、残りは件数だけを示す（文書には残る）",
+  ),
   charts_limit_exceeded: forward(
     "semantic",
     "上限より後のグラフは「グラフの数が上限を超えたため、表示していません」になる",

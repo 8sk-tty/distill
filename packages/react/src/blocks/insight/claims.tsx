@@ -9,9 +9,13 @@
  * Only an insight that is drawn is checked here: the parser already covers the inline claims of the
  * whole document.
  */
-import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import {
-  checkClaims,
+  checkClaimsWith,
+  holdsAllRows,
+  matchOf,
+  type RowIndex,
+} from "@8sk-tty/distill-schema/internal";
+import {
   type BlockNode,
   type Claim,
   type Diagnostic,
@@ -119,6 +123,15 @@ function findPath(node: BlockNode, blockId: string): DiagnosticPath | null {
 
 const keyOf = (diagnostic: Diagnostic) => `${diagnostic.code}:${diagnostic.path.join(".")}`;
 
+const indexes = new WeakMap<ParsedDocument, RowIndex>();
+
+/** What was read of the rows, for every insight of one document: each column is read once. */
+function indexOf(document: ParsedDocument): RowIndex {
+  let index = indexes.get(document);
+  if (!index) indexes.set(document, (index = new WeakMap()));
+  return index;
+}
+
 const reportedByParser = new WeakMap<ParsedDocument, ReadonlySet<string>>();
 
 /** What the parser already reported: everything it can tell without fetched rows, of the whole tree. */
@@ -126,7 +139,10 @@ function parserKeys(document: ParsedDocument): ReadonlySet<string> {
   let keys = reportedByParser.get(document);
   if (!keys) {
     const whole = { ...document, root: wholeTree(document.root) };
-    reportedByParser.set(document, (keys = new Set(checkClaims(whole).map(keyOf))));
+    reportedByParser.set(
+      document,
+      (keys = new Set(checkClaimsWith(indexOf(document), whole).map(keyOf))),
+    );
   }
   return keys;
 }
@@ -150,9 +166,7 @@ function describe(
   const all = dataset.type === "inline" ? dataset.rows : rows[claim.dataset];
   const where = Object.entries(claim.where);
   // A mismatch has exactly one row that fits; this only reads its cell.
-  const row = all?.find((r) =>
-    where.every(([column, v]) => (Object.hasOwn(r, column) ? r[column] : null) === v),
-  );
+  const row = all && matchOf(indexOf(document), all, where)?.row;
   const field = dataset.columns.find((c) => c.key === claim.field);
   if (!row || !field) return null;
   let value = formatters.cell(claim.value, field);
@@ -396,7 +410,10 @@ function Checked({
         block: { id: blockId, type: "insight", props: { summary: "", claims, reviewStatus } },
       } as unknown as BlockNode,
     };
-    return checkClaims(own, rows).map((d) => ({ ...d, path: [...path, ...d.path.slice(1)] }));
+    return checkClaimsWith(indexOf(document), own, rows).map((d) => ({
+      ...d,
+      path: [...path, ...d.path.slice(1)],
+    }));
   }, [document, path, rows, blockId, claims, reviewStatus]);
   useEffect(() => {
     if (found.length === 0) return;

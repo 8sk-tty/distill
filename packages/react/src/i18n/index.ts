@@ -18,6 +18,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     claimWarning: "数値の確認",
     claimDetail: "{claim}: 本文 {value}、データ {actual}",
     omittedRows: "他 {count} 件",
+    omittedItems: "他 {count} 件",
     printLoadedRowsOnly:
       "読み込み済みの行だけを印刷しています。全件は印刷ボタンから印刷してください",
     currentCandidate: "表示中：{label}",
@@ -181,6 +182,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     claimWarning: "Check the figures",
     claimDetail: "{claim}: text says {value}, data has {actual}",
     omittedRows: "{count} more rows",
+    omittedItems: "More items: {count}",
     printLoadedRowsOnly: "Only loaded rows are printed. Use the print button to print all rows",
     currentCandidate: "Showing: {label}",
     rendererTooOld: "This document needs Distill {version} or later",

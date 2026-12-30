@@ -13,6 +13,7 @@ const PACKAGES = [
       "v1.json",
       "v1.0.0.json",
       "README.md",
+      "LICENSE",
       "package.json",
     ],
     sized: ["dist/index.js"],
@@ -20,7 +21,14 @@ const PACKAGES = [
   {
     name: "@8sk-tty/distill",
     dir: "packages/react",
-    required: ["dist/index.js", "dist/index.d.ts", "dist/styles.css", "README.md", "package.json"],
+    required: [
+      "dist/index.js",
+      "dist/index.d.ts",
+      "dist/styles.css",
+      "README.md",
+      "LICENSE",
+      "package.json",
+    ],
     sized: ["dist/index.js", "dist/styles.css"],
     // `VERSION` (src/version.ts) is a literal that `changeset version` does not touch; it must match the packed manifest.
     versionConstantIn: "dist/index.js",
@@ -28,7 +36,7 @@ const PACKAGES = [
   {
     name: "@8sk-tty/distill-cli",
     dir: "packages/cli",
-    required: ["dist/bin.js", "README.md", "package.json"],
+    required: ["dist/bin.js", "README.md", "LICENSE", "package.json"],
     sized: ["dist/bin.js"],
   },
 ];
@@ -175,17 +183,18 @@ export function packAll({ workDir, skipBuild }) {
   return { tarballs, sizes };
 }
 
-/** The CLI's own dependencies must be enough: peers are not auto-installed, and zod is not listed. */
+/**
+ * The CLI's tarball alone must be enough, as its README says: the schema package is bundled, peers
+ * are not auto-installed, and zod is not listed.
+ */
 function checkInstalledCli({ tarballs, workDir, logFile }) {
-  const label = "@8sk-tty/distill-cli: installed from the tarballs, `distill validate` runs";
+  const label = "@8sk-tty/distill-cli: installed from its tarball alone, `distill validate` runs";
   const dir = join(workDir, "consumers", "cli");
   mkdirSync(dir, { recursive: true });
   const dependencies = { "@8sk-tty/distill-cli": `file:${tarballs["@8sk-tty/distill-cli"]}` };
   writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true, dependencies }));
-  writeFileSync(
-    join(dir, "pnpm-workspace.yaml"),
-    `overrides:\n  "@8sk-tty/distill-schema": "file:${tarballs["@8sk-tty/distill-schema"]}"\n`,
-  );
+  // Its own workspace root, so that the settings of an outer one do not apply.
+  writeFileSync(join(dir, "pnpm-workspace.yaml"), "packages: []\n");
   const args = [
     "install",
     "--offline",

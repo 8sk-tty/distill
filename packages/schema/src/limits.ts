@@ -23,6 +23,8 @@ export interface DistillLimits {
   maxRepeatInstances: number;
   /** Claims of one insight that are checked, 1–50. */
   maxClaimsPerInsight: number;
+  /** Highlights, and concerns, of one insight that are drawn. The document keeps the rest. */
+  maxInsightItems: number;
   /** Charts in the document. A chart in a `repeat` counts once per replica. */
   maxCharts: number;
   /** Rows × series of one chart, after the filters. */
@@ -50,6 +52,7 @@ export const DEFAULT_LIMITS: Readonly<DistillLimits> = Object.freeze({
   maxOptionsPerFilter: 1_000,
   maxRepeatInstances: 100,
   maxClaimsPerInsight: 50,
+  maxInsightItems: 100,
   maxCharts: 300,
   maxPointsPerChart: 10_000,
   maxTotalReplicas: 2_000,

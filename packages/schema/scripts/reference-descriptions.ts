@@ -79,7 +79,7 @@ const layout = (at: string): Texts => {
       medium: "枠の幅が中くらいのとき（640px 以上 1024px 未満）の上書き",
       dashboard: "dashboard モードでの上書き",
       report: "report モードでの上書き",
-      slides: "slides モードでの上書き（予約。まだ使わない）",
+      slides: "slides モードでの上書き",
     }),
     ...override("narrow"),
     ...override("medium"),
@@ -88,7 +88,7 @@ const layout = (at: string): Texts => {
     ...override("slides"),
     ...fields(`${at}/properties/narrow`, { hidden: "`true` で、狭いときは表示しない" }),
     ...fields(`${at}/properties/medium`, { hidden: "`true` で、中くらいの幅では表示しない" }),
-    ...fields(`${at}/properties/slides`, { template: "スライドのひな形（予約）" }),
+    ...fields(`${at}/properties/slides`, { template: "スライドのひな形" }),
   };
 };
 
@@ -110,7 +110,7 @@ const transform = (at: string): Texts => ({
   }),
   ...fields(`${at}/properties/filter/items`, {
     field: "条件にする列の `key`",
-    op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致",
+    op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致（200 文字まで）",
     value:
       "比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない条件は、その条件だけ取り除いて `transform_invalid` を出す（厳格モードではエラー）",
   }),
@@ -144,7 +144,7 @@ function block(
       description: "見出しに添える補足",
       dataset: "使うデータセット（`datasets` のキー）",
       layout: "幅と並び順の指定",
-      visibility: "表示するモード。省略時はすべてのモードで表示する。`slides` は予約",
+      visibility: "表示するモード。省略時はすべてのモードで表示する",
       print: "印刷の指定",
       source:
         "データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
@@ -264,7 +264,7 @@ export const descriptions: Readonly<Texts> = {
     options:
       "`select` と `multi_select` の選択肢。省略時と空の配列は、結びついた inline のデータセットの値から作る（ref と url だけに結びつける場合は省略できない）。number の列には数値を表す文字列を書く",
     defaultValue:
-      "最初の値。`select` と `search` は文字列、`multi_select` は文字列の配列、`date_range` は `{ from, to }`。`type` に合わない値、`options` に無い値（`options` を書いた場合）、暦に無い日付、`from` が `to` より後の期間があると、`defaultValue` 全体を取り除いて `filter_default_invalid` を出す（厳格モードではエラー）",
+      "最初の値。`select` と `search` は文字列（`search` は 200 文字まで）、`multi_select` は文字列の配列、`date_range` は `{ from, to }`。`type` に合わない値、`options` に無い値（`options` を書いた場合）、暦に無い日付、`from` が `to` より後の期間があると、`defaultValue` 全体を取り除いて `filter_default_invalid` を出す（厳格モードではエラー）",
     bindings:
       "絞り込むデータセットと列。そのデータセットを参照する chart・table・custom ブロックが絞り込まれる（KPI と insight は絞り込まない）",
   }),
@@ -344,8 +344,7 @@ export const descriptions: Readonly<Texts> = {
       const series = `${chartProps}/properties/series/items`;
       return {
         ...props(at, {
-          chartType:
-            "グラフの種類。`bar`・`line`・`area` のほかは後の版のための予約を含み、対応していない Renderer では代替表示にして警告する",
+          chartType: "グラフの種類。対応していない古い Renderer では、代替表示にして警告する",
           x: "横軸にする列の `key`。データからは推測しない",
           series:
             "系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す",

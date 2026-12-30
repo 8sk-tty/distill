@@ -1,8 +1,10 @@
-import type { Claim, ReviewStatus } from "@8sk-tty/distill-schema";
+import { DEFAULT_LIMITS, type Claim, type ReviewStatus } from "@8sk-tty/distill-schema";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { InternalsContext } from "../../renderer/internals.ts";
 import type { BlockComponentProps, SettleStatus, Target, Tier } from "../../types.ts";
 import { Bdi, Card, ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
@@ -59,6 +61,7 @@ function List({
   items,
   marker,
   accent,
+  messages,
   markdown,
   target,
 }: {
@@ -67,9 +70,13 @@ function List({
   items: { text: string }[];
   marker: string;
   accent: string;
+  messages: Messages;
   markdown: boolean;
   target: Target;
 }) {
+  const most = useContext(InternalsContext)?.maxInsightItems ?? DEFAULT_LIMITS.maxInsightItems;
+  const formatters = useContext(RenderContext)?.formatters;
+  const omitted = items.length - most;
   return (
     <ul
       // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- markup is frozen: `role="list"` keeps list semantics where `list-style: none` removes them (Safari / VoiceOver)
@@ -78,7 +85,7 @@ function List({
       data-distill-insight-list={kind}
       className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-0 ds:border-s-2 ds:border-solid ds:ps-3 ${accent}`}
     >
-      {items.map((item, i) => (
+      {items.slice(0, most).map((item, i) => (
         <li key={i} className="ds:flex ds:gap-2 ds:text-fg">
           <span aria-hidden="true" className="ds:w-4 ds:shrink-0 ds:text-center ds:font-semibold">
             {marker}
@@ -86,6 +93,13 @@ function List({
           <ItemText text={item.text} markdown={markdown} target={target} />
         </li>
       ))}
+      {omitted > 0 && (
+        <li data-distill-omitted="" className="ds:text-(color:--ds-muted-fg)">
+          {interpolate(messages.omittedItems, {
+            count: formatters?.number(omitted) ?? String(omitted),
+          })}
+        </li>
+      )}
     </ul>
   );
 }
@@ -114,6 +128,7 @@ export function InsightDetails({
           items={highlights}
           marker="✓"
           accent="ds:border-positive"
+          messages={messages}
           markdown={markdown}
           target={target}
         />
@@ -125,6 +140,7 @@ export function InsightDetails({
           items={concerns}
           marker="!"
           accent="ds:border-negative"
+          messages={messages}
           markdown={markdown}
           target={target}
         />

@@ -1,6 +1,6 @@
 {
   "name": "@8sk-tty/distill",
-  "version": "1.0.0-rc.4",
+  "version": "1.0.0-rc.5",
   "description": "Deterministic dashboards and A4 reports from one JSON document (React renderer).",
   "repository": {
     "type": "git",
@@ -18,6 +18,7 @@
     "print",
     "slides"
   ],
+  "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
   },

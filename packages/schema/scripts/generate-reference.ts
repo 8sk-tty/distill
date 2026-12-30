@@ -3,6 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FEATURES, featurePath, indexStep } from "../src/features.ts";
 import { toJSONSchema } from "../src/index.ts";
 import { descriptions } from "./reference-descriptions.ts";
 
@@ -39,27 +40,6 @@ interface Node {
 
 const HEADER =
   "<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->";
-
-/**
- * The features added in v0.2, which the reference marks. Restated from
- * packages/cli/src/v02-features.ts, because this package must not depend on the CLI.
- * An entry is a block type, or the path of a field from the top or from a block type.
- */
-export const V02_FEATURES = [
-  "report",
-  "meta.period",
-  "meta.author",
-  "meta.confidentiality",
-  "filters",
-  "stack",
-  "section",
-  "page_break",
-  "table.props.totalRow",
-  "table.props.frozenColumns",
-  "table.props.mobile",
-  "table.props.csv",
-];
-const V02_NOTE = "v0.2 から";
 
 /** Where the reference shows a field. */
 export interface Shown {
@@ -197,23 +177,68 @@ function build(document: Schema) {
   const blockKinds = new Set(blocks.map(kindOf));
   const isBlock = (node: Node) => blockKinds.has(kindOf(node));
 
-  /** The pointer of the block or field that an entry of `V02_FEATURES` names. */
-  function featurePointer(feature: string): string {
-    const names = feature.split(".");
-    const block = blocks.find((b) => kindOf(b) === names[0]);
-    if (block) names.shift();
-    let object = block ?? root;
-    let pointer = object.at;
-    for (const name of names) {
-      if (!object.schema.properties?.[name])
-        throw new Error(`The v0.2 feature "${feature}" matches nothing in the schema`);
-      pointer = `${object.at}/properties/${name}`;
-      object = field(object, name);
+  const code = (value: unknown) => `\`${String(value)}\``;
+
+  /** The forms a node can take: the members of a union, of unions inside it, or the node itself. */
+  const formsOf = (node: Node): Node[] =>
+    node.schema.anyOf || node.schema.oneOf ? options(node).flatMap(formsOf) : [node];
+
+  /** The pointers of the blocks or fields that an entry of `FEATURES` names. */
+  function featurePointers(feature: string): string[] {
+    const { owner, steps, value } = featurePath(feature);
+    let nodes = [root];
+    if (owner === "block") nodes = blocks;
+    else if (owner !== undefined) nodes = blocks.filter((b) => kindOf(b) === owner);
+    let pointers = nodes.map((node) => node.at);
+    for (const step of steps) {
+      const nth = indexStep(step);
+      const name = nth?.name ?? step.replace("[]", "");
+      const found = nodes.flatMap(formsOf).flatMap((form) => {
+        if (name === "*")
+          return typeof form.schema.additionalProperties === "object"
+            ? [{ at: form.at, node: get(form, "additionalProperties") }]
+            : [];
+        return form.schema.properties?.[name]
+          ? [{ at: `${form.at}/properties/${name}`, node: field(form, name) }]
+          : [];
+      });
+      pointers = found.map(({ at }) => at);
+      nodes = found.map(({ node }) => node);
+      if (nth !== undefined || step.endsWith("[]"))
+        nodes = nodes
+          .flatMap(formsOf)
+          .filter((form) => form.schema.items)
+          .map((form) => get(form, "items"));
     }
-    return pointer;
+    if (value !== undefined)
+      pointers = pointers.filter((_, i) =>
+        formsOf(nodes[i]!).some(
+          ({ schema }) => schema.const === value || schema.enum?.includes(value),
+        ),
+      );
+    if (pointers.length === 0)
+      throw new Error(`The feature "${feature}" in features.ts matches nothing in the schema`);
+    return pointers;
   }
-  const v02 = new Set(V02_FEATURES.map(featurePointer));
-  const v02Note = (at: string) => (v02.has(at) ? `（${V02_NOTE}）` : "");
+
+  /** What the reference says about the version of a block or a field, by pointer. */
+  const since = new Map<string, string[]>();
+  for (const [version, features] of FEATURES) {
+    const from = `v${version.replace(/^(\d+\.\d+)\.0$/, "$1")} から`;
+    const values = new Map<string, string[]>();
+    const add = (at: string, text: string) => since.set(at, [...(since.get(at) ?? []), text]);
+    for (const feature of features) {
+      const { value, steps } = featurePath(feature);
+      const nth = indexStep(steps.at(-1) ?? "");
+      for (const at of featurePointers(feature)) {
+        if (nth !== undefined) add(at, `${nth.index + 1} 件目以降は ${from}`);
+        else if (value === undefined) add(at, from);
+        else values.set(at, [...(values.get(at) ?? []), code(value)]);
+      }
+    }
+    for (const [at, names] of values) add(at, `${names.join("・")} は ${from}`);
+  }
+  const sinceNote = (at: string) => (since.has(at) ? `（${since.get(at)!.join("。")}）` : "");
 
   // `format` is written out in full wherever it is used; the reference shows it once.
   const inline = options(get(rootField("datasets"), "additionalProperties"))[0]!;
@@ -221,7 +246,6 @@ function build(document: Schema) {
   const formatSchema = JSON.stringify(formatNode.schema);
   const isFormat = (node: Node) => JSON.stringify(node.schema) === formatSchema;
 
-  const code = (value: unknown) => `\`${String(value)}\``;
   const cell = (text: string) => text.replaceAll("|", "\\|");
 
   /** `base` is the way from the page to docs/reference/. */
@@ -317,7 +341,7 @@ function build(document: Schema) {
     const value = field(object, name);
     // The description belongs to the field, even when the field is a `$ref`.
     const at = `${object.at}/properties/${name}`;
-    const text = describe(at) + v02Note(at);
+    const text = describe(at) + sinceNote(at);
     const required = object.schema.required?.includes(name) ? "✓" : "";
     const cells = [typeText(value, base), required, constraints(value), text];
     return `| ${code(name)} | ${cells.map(cell).join(" | ")} |`;
@@ -433,7 +457,7 @@ function build(document: Schema) {
     return page(
       `blocks/${kindOf(block)}.md`,
       `# ${code(kindOf(block))} ブロック`,
-      describe(block.at) + v02Note(block.at),
+      describe(block.at) + sinceNote(block.at),
       "下の表のほかに、[ブロックの共通フィールド](../blocks.md) を書ける。",
       "## フィールド",
       table(block, base, own),
@@ -469,7 +493,7 @@ function build(document: Schema) {
         "| --- | --- |",
         ...blocks.map(
           (b) =>
-            `| [${code(kindOf(b))}](blocks/${kindOf(b)}.md) | ${cell(describe(b.at) + v02Note(b.at))} |`,
+            `| [${code(kindOf(b))}](blocks/${kindOf(b)}.md) | ${cell(describe(b.at) + sinceNote(b.at))} |`,
         ),
       ].join("\n"),
       "## 検証の規則",
@@ -512,7 +536,7 @@ function build(document: Schema) {
     "filters.md": page(
       "filters.md",
       "# フィルタ",
-      describe("/properties/filters") + v02Note("/properties/filters"),
+      describe("/properties/filters") + sinceNote("/properties/filters"),
       "フィルタどうしは、すべてに合う行に絞り込む（AND）。空の値は絞り込まない。フィルタは認可の仕組みではない。",
       ...sections(root, "filters", "filters", ""),
     ),
@@ -526,7 +550,7 @@ function build(document: Schema) {
       ...common.flatMap((name) => sections(grid, name, name, "")),
       "## ブロックの種類",
       blocks
-        .map((b) => `- [${code(kindOf(b))}](blocks/${kindOf(b)}.md)${v02Note(b.at)}`)
+        .map((b) => `- [${code(kindOf(b))}](blocks/${kindOf(b)}.md)${sinceNote(b.at)}`)
         .join("\n"),
     ),
   };

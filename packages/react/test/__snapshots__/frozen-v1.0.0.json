@@ -751,6 +751,7 @@
         "\"filter_options_limit_exceeded\"",
         "\"filters_limit_exceeded\"",
         "\"format_combination\"",
+        "\"insight_items_limit_exceeded\"",
         "\"insight_ref_not_found\"",
         "\"locale_invalid\"",
         "\"period_invalid\"",
@@ -902,6 +903,10 @@
           "type": "number"
         },
         "maxClaimsPerInsight": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxInsightItems": {
           "optional": false,
           "type": "number"
         },
@@ -2096,6 +2101,7 @@
     "loadingBlock",
     "markReviewed",
     "missingResolver",
+    "omittedItems",
     "omittedRows",
     "pageBreak",
     "pagePreviewNotice",

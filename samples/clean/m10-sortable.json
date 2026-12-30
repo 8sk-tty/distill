@@ -1,5 +1,6 @@
 {
   "version": "1",
+  "minRenderer": "1.0.0-rc.2",
   "meta": { "title": "並べ替えできない列", "locale": "ja-JP", "timezone": "Asia/Tokyo" },
   "datasets": {
     "sales": {

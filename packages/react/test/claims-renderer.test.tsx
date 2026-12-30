@@ -295,3 +295,34 @@ describe("claims on a url dataset", () => {
     expect(view.claims()).toEqual([]);
   });
 });
+
+describe("many insights of one document", () => {
+  // Counted through getters, so that the test does not depend on the load of the machine.
+  const reads = async (insights: number) => {
+    let count = 0;
+    const rows = Array.from({ length: 50 }, (_, i) =>
+      Object.defineProperty({ rate: 0.091 } as Record<string, unknown>, "region", {
+        enumerable: true,
+        get: () => (count++, `r${i}`),
+      }),
+    );
+    const view = await mount({
+      document: doc(url, [
+        chart,
+        ...Array.from({ length: insights }, (_, i) => ({
+          ...insight([claim({ where: { region: "r7" } })]),
+          id: `ins${i}`,
+        })),
+      ]),
+      allowedUrls: ALLOWED,
+      urlHandler: () => Promise.resolve({ rows }) as Promise<UrlResult>,
+      showClaimWarnings: true,
+    });
+    expect(view.badges()).toHaveLength(insights);
+    return count;
+  };
+
+  test("read the rows once, however many insights compare with them", async () => {
+    expect(await reads(12)).toBe(await reads(1));
+  });
+});

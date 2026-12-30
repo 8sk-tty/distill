@@ -70,6 +70,24 @@ describe("usage errors exit 2", () => {
   });
 });
 
+describe("--help and --version", () => {
+  test.each([[["--help"]], [["-h"]], [["validate", "--help"]], [["validate", "-h", "a.json"]]])(
+    "%p prints the usage to stdout and exits 0",
+    (args) => {
+      const run = distill(args);
+      expect(run.stdout).toStartWith("Usage: distill validate");
+      for (const flag of ["--tolerant", "--json", "--renderer-version", "--help", "--version"])
+        expect(run.stdout).toContain(flag);
+      expect(run.stderr).toBe("");
+      expect(run.exitCode).toBe(0);
+    },
+  );
+
+  test.each([[["--version"]], [["-v"]]])("%p prints only the version and exits 0", (args) => {
+    expect(distill(args)).toEqual({ exitCode: 0, stdout: `${pkg.version}\n`, stderr: "" });
+  });
+});
+
 describe("clean samples", () => {
   // Pending samples are skipped: they are written ahead of the feature (M3 ones need minRenderer 0.3.0, and the CLI
   // runs as its own version), so they exit 1 with renderer_too_old. Their strict parse is checked in the schema tests.
@@ -366,7 +384,7 @@ describe("custom blocks", () => {
 
 describe("minRenderer advisory", () => {
   const features = ["report", "meta.author", "stack", "section", "page_break", "table.props.csv"];
-  const required = '"minRenderer": "0.2.0" is recommended for v0.2 features';
+  const required = '"minRenderer": "0.2.0" is recommended';
 
   test("v0.2 features without minRenderer get a warning that does not fail", () => {
     const run = validateJson([fixture("v02-features")]);
@@ -466,6 +484,51 @@ describe("minRenderer advisory", () => {
     expect(run.first.advisories).toEqual([]);
   });
 
+  // Of features from several versions, only the newest decides, and only it is named.
+  type Extra = { props?: object; layout?: object };
+  test.each<[string, string, string[], Extra]>([
+    ["chart: legend", "0.7.0", ["chart.props.legend"], { props: { legend: "top" } }],
+    ["a pie chart", "0.3.0", ["chart.props.chartType=pie"], { props: { chartType: "pie" } }],
+    [
+      "slide overrides",
+      "0.4.0",
+      ["block.layout.slides"],
+      { layout: { slides: { template: "hero" } } },
+    ],
+  ])("%s: %s is recommended", (_name, recommended, features, extra) => {
+    const chart = {
+      id: "c",
+      type: "chart",
+      dataset: "d",
+      layout: extra.layout ?? {},
+      props: { chartType: "bar", x: "k", series: [{ field: "v" }], ...extra.props },
+    };
+    const document = {
+      version: "1",
+      meta: { title: "t", author: "a" },
+      datasets: {
+        d: {
+          type: "inline",
+          columns: [
+            { key: "k", label: "k", type: "string" },
+            { key: "v", label: "v", type: "number" },
+          ],
+          rows: [{ k: "a", v: 1 }],
+        },
+      },
+      root: { id: "root", type: "grid", children: [chart] },
+    };
+    const at = (minRenderer?: string) =>
+      validateJson(["-"], JSON.stringify({ ...document, minRenderer })).first;
+    expect(at().advisories).toMatchObject([
+      { code: "min_renderer_missing", recommended, features },
+    ]);
+    expect(at("0.2.0").advisories).toMatchObject([
+      { code: "min_renderer_too_low", recommended, features },
+    ]);
+    expect(at(recommended)).toMatchObject({ valid: true, advisories: [] });
+  });
+
   test("no advisory for a v0.1 document", () => {
     expect(validateJson([sample("clean/kpi-dashboard")]).first.advisories).toEqual([]);
   });
@@ -481,6 +544,33 @@ describe("text output", () => {
     expect(run.stdout).toContain("unknown_block_type");
     for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"])
       expect(run.stdout).not.toContain(raw);
+  });
+});
+
+describe("commands that a CI service reads out of a log", () => {
+  const type = "###[error]##vso[task.x]#1";
+  const input = doc({ root: { id: "root", type: "grid", children: [{ id: "a", type }] } });
+
+  test("text output shows them escaped", () => {
+    const run = distill(["validate", "-"], input);
+    expect(run.stdout).not.toContain("##");
+    expect(run.stdout).toContain("\\u0023\\u0023#[error]\\u0023#vso[task.x]#1");
+  });
+
+  test("--json escapes them without changing the values", () => {
+    const run = distill(["validate", "--json", "-"], input);
+    expect(run.stdout).not.toContain("##");
+    expect(JSON.parse(run.stdout).results[0].diagnostics[0].message).toContain(type);
+  });
+
+  test.each([["::error::x.json"], ["  ::error::x.json"]])("a file named %p", (name) => {
+    writeFileSync(join(temp, name), doc());
+    const run = Bun.spawnSync(
+      [process.execPath, "--conditions=distill-source", CLI, "validate", name],
+      { cwd: temp },
+    );
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.toString()).toBe(`${name.replace("::", "\\u003a:")}: OK\n`);
   });
 });
 

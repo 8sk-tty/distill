@@ -8,7 +8,7 @@
 |---|---|---|
 | `@8sk-tty/distill` | React のレンダラー（ダッシュボード・A4 レポート・スライド・印刷） | [packages/react/README.md](packages/react/README.md) |
 | `@8sk-tty/distill-schema` | 文書の型・検証・JSON Schema（React に依存しない） | [packages/schema/README.md](packages/schema/README.md) |
-| `@8sk-tty/distill-cli` | 文書を検証する `distill` コマンド（非公開。このリポジトリから実行する） | [packages/cli/README.md](packages/cli/README.md) |
+| `@8sk-tty/distill-cli` | 文書を検証する `distill validate` コマンド（バッチや CI で使う） | [packages/cli/README.md](packages/cli/README.md) |
 
 ## Playground
 
@@ -20,3 +20,7 @@
 - 印刷の手動確認: [docs/release/v1.0-print-check.md](docs/release/v1.0-print-check.md)（v1.0。以前の結果は [docs/print-check.md](docs/print-check.md)）
 - 現状と決定事項: [docs/status.md](docs/status.md)
 - 設計書: [docs/design/distill-design.html](docs/design/distill-design.html)
+
+## ライセンス
+
+[MIT](LICENSE)。npm にはまだ公開していない。脆弱性の知らせ方は [SECURITY.md](SECURITY.md)。

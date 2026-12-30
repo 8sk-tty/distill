@@ -26,7 +26,7 @@
 | `format` | [Format](format.md) |  |  | この列の値の整形。chart の `series[].format` があれば、グラフではそちらを優先する |
 | `align` | `"left"` \| `"center"` \| `"right"` |  |  | 文字の寄せ。省略時は number の列が `right`、ほかは `left` |
 | `unit` | string |  |  | 値の単位を表す文字列。整形で単位を付けるには `format` の `style: "unit"` と `unit` を使う |
-| `sortable` | boolean |  |  | `false` なら、この列の並べ替えの操作を出さない（既定は `true`）。`defaultSort`、`groupBy`、アプリの `state.sort` は効く |
+| `sortable` | boolean |  |  | `false` なら、この列の並べ替えの操作を出さない（既定は `true`）。`defaultSort`、`groupBy`、アプリの `state.sort` は効く（v1.0.0-rc.2 から） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 
@@ -39,7 +39,7 @@
 | `type` | `"ref"` | ✓ |  | データセットの種類 |
 | `sourceKey` | string | ✓ | 1 文字以上 | 行を返す resolver の名前 |
 | `columns` | object[] | ✓ |  | 列定義。行を JSON に持たないデータセットでも必須 |
-| `paging` | `"page"` \| `"cursor"` \| `"none"` |  |  | 行の受け取り方。`page` はページ番号、`cursor` はカーソル、`none` は全行を 1 回で返す。省略時は `page`。どの関数の prop（`resolvers` / `cursorResolvers` / `rowsResolvers`）で受けるかを決める |
+| `paging` | `"page"` \| `"cursor"` \| `"none"` |  |  | 行の受け取り方。`page` はページ番号、`cursor` はカーソル、`none` は全行を 1 回で返す。省略時は `page`。どの関数の prop（`resolvers` / `cursorResolvers` / `rowsResolvers`）で受けるかを決める（v0.3 から。`none` は v1.0.0-rc.2 から） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 
@@ -49,7 +49,7 @@
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
-| `type` | `"url"` | ✓ |  | データセットの種類 |
+| `type` | `"url"` | ✓ |  | データセットの種類（`url` は v0.5 から） |
 | `url` | string | ✓ | 1〜2048 文字 | 取得先の絶対 URL（`http://` か `https://`、スキームは小文字、空白と制御文字は使えない、2048 文字まで） |
 | `format` | `"json"` \| `"csv"` |  |  | `urlHandler` に渡す目印。省略時は `json`。CSV の解析はホストの関数が行う |
 | `columns` | object[] | ✓ |  | 列定義。行を JSON に持たないデータセットでも必須 |

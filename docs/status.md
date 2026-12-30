@@ -11,7 +11,8 @@
 - M10（v1.0: スキーマと公開の型の凍結、文字の重なりの解消、紙で中身が欠けない表、ドキュメントサイト `apps/docs`、バッチ側のサンプル `examples/`、全サンプルの自動の総点検）は実装が済み、2026-12-25 に main へマージした（1.0.0-rc.1。公開はしていない）。
 - 1.0.0-rc.2（全行を返す `rowsResolvers`、応答の行数が自由なカーソル方式、列の `sortable`、スライドの欠けの解消。`docs/design/v1/m10-rc2.md`）は実装が済み、バージョンを上げた（公開はしていない）。1.0.0 にするかはユーザーが決める。
 - 1.0.0-rc.3（rc.2 のコードレビューとセキュリティの点検で見つかった不具合の修正。文書全体の合計の上限 4 つ。`docs/design/v1/m10-rc3.md`）は実装が済んだ（公開はしていない）。
-- 1.0.0-rc.4（正式版の前の仕上げ。互換性の約束、Node.js の下限、見た目と入力の不具合の修正。`docs/design/v1/m10-rc4.md`）は実装が済んだ（公開はしていない）。次は rc.5（`distill validate` の配布の準備）と rc.6。
+- 1.0.0-rc.4（正式版の前の仕上げ。互換性の約束、Node.js の下限、見た目と入力の不具合の修正。`docs/design/v1/m10-rc4.md`）は実装が済んだ（公開はしていない）。
+- 1.0.0-rc.5（`distill validate` をファイル 1 つで配布できる形にする、MIT ライセンス、考察の箇条書きと `contains` の上限。`docs/design/v1/m10-rc5.md`）は実装が済んだ（公開はしていない）。次は rc.6（1.1 の候補の残り）。
 - 残り: 手動の確認（`docs/release/v1.0-print-check.md`。印刷 39 通りとその他の 3 行、日本語入力 6 つ × 2 ブラウザ）。
 - 設計レビューは Claude Opus で3回行い、指摘はすべて設計書に反映した（`docs/design/reviews/`）。
 
@@ -23,11 +24,11 @@
 
 ## 決定事項
 - **パッケージ名**: `@8sk-tty/distill`（React）と `@8sk-tty/distill-schema`。どちらも個人スコープ。リポジトリは `8sk-tty/distill`。
-- **公開形態**: 社内向けのプライベートライブラリとして扱う。リポジトリは非公開、npm にも公開しない。公開のニーズが出たら改めて決める（2026-12-10）。OSS にする場合のライセンスは MIT。
+- **公開形態**: リポジトリは公開、ライセンスは MIT（1.0.0-rc.5 から）。npm にはまだ公開しない（2026-12-30）。
 - **1.0.0**: 司令塔は `1.0.0-rc` まで進め、利用者が最終確認して 1.0.0 にする（2026-12-10）。
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
-- **peerDependencies**: `react`、`react-dom`、`zod`（^4）。
+- **peerDependencies**: `react`、`react-dom`、`react-is`、`zod`（^4）。
 - **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と remark-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
 - **UI部品**: 自前で作る。shadcn は見た目の見本と CSS 変数名の参考にするだけで、コードは取り込まない。shadcn の変数を読むのは `theme="shadcn"` を指定したときだけ。
 - **フェーズ**:

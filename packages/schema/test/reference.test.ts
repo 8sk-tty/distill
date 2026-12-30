@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildReference, generateReference, V02_FEATURES } from "../scripts/generate-reference.ts";
+import { buildReference, generateReference } from "../scripts/generate-reference.ts";
 import { descriptions } from "../scripts/reference-descriptions.ts";
+import { FEATURES, featurePath, indexStep } from "../src/features.ts";
 import { toJSONSchema } from "../src/index.ts";
 
 const REFERENCE_DIR = fileURLToPath(new URL("../../../docs/reference", import.meta.url));
@@ -306,47 +307,72 @@ describe("generated reference", () => {
   });
 });
 
-describe("v0.2 notes", () => {
-  const NOTE = "v0.2 から";
-  const listedBlocks = V02_FEATURES.filter((feature) => blockKinds.has(feature)).sort();
+describe("version notes", () => {
+  const SINCE = /v[\d.]+(-rc\.\d+)? から/;
+  const label = (version: string) => `v${version.replace(/^(0\.\d+)\.0$/, "$1")} から`;
+  const entries = FEATURES.flatMap(([version, features]) =>
+    features.map((feature) => ({ feature, note: label(version), ...featurePath(feature) })),
+  );
+  const listedBlocks = entries.filter(({ steps }) => steps.length === 0);
+  const listedFields = entries.filter(({ steps }) => steps.length > 0);
 
-  /** The pointer of the field an entry such as `meta.period` or `table.props.csv` names. */
-  function pointerOf(feature: string): string {
-    const names = feature.split(".");
-    const block = [...kinds].find(([at, kind]) => at.startsWith("/$defs/") && kind === names[0]);
-    if (block) names.shift();
-    return [block?.[0] ?? "", ...names].join("/properties/");
-  }
+  /** The rows that carry a note, as "page field". */
+  const marked = [...buildReference().rows.values()]
+    .filter(({ row, via }) => via === undefined && SINCE.test(row))
+    .map(({ page, row }) => ({ key: `${page} ${row.split("`")[1]}`, row }));
+  const pagesOf = ({ owner }: (typeof entries)[number]) => {
+    if (owner === "block") return ["blocks.md"];
+    if (owner !== undefined) return [`blocks/${owner}.md`];
+    return [...new Set(marked.map(({ key }) => key.split(" ")[0]!))].filter(
+      (page) => !page.startsWith("blocks"),
+    );
+  };
+  const keysOf = (entry: (typeof entries)[number]) =>
+    pagesOf(entry).map((page) => `${page} ${entry.steps.at(-1)!.replace(/\[\d*\]$/, "")}`);
 
-  test("marks the row of every listed field, and no other row", () => {
-    const listed = V02_FEATURES.filter((feature) => !blockKinds.has(feature)).map(pointerOf);
-    const marked = [...buildReference().rows]
-      .filter(([, { row, via }]) => via === undefined && row.includes(NOTE))
-      .map(([at]) => at);
-    expect(marked.sort()).toEqual(listed.sort());
-    expect(listed.length + listedBlocks.length).toBe(12);
+  test.each(listedFields.map((entry) => [entry.feature, entry] as const))(
+    "marks the row of %s",
+    (_, entry) => {
+      const rows = marked.filter(({ key }) => keysOf(entry).includes(key));
+      const nth = indexStep(entry.steps.at(-1)!);
+      // An entry about an item of a list says from which item on.
+      const plain = nth === undefined ? entry.note : `${nth.index + 1} 件目以降は ${entry.note}`;
+      const text = entry.value === undefined ? plain : `\`${entry.value}\``;
+      expect(rows.some(({ row }) => row.includes(text) && row.includes(entry.note))).toBe(true);
+    },
+  );
+
+  test("marks no other row", () => {
+    const listed = new Set(listedFields.flatMap(keysOf));
+    expect(marked.map(({ key }) => key).filter((key) => !listed.has(key))).toEqual([]);
   });
 
   test("marks the listed block types at the top of their pages and in both indexes", () => {
     const pages = generateReference();
-    const marked = (textOf: (kind: string) => string | undefined) =>
-      [...blockKinds].filter((kind) => textOf(kind)?.includes(NOTE)).sort();
+    const notes = (textOf: (kind: string) => string | undefined) =>
+      Object.fromEntries(
+        [...blockKinds].flatMap((kind) => {
+          const note = textOf(kind)?.match(SINCE)?.[0];
+          return note ? [[kind, note]] : [];
+        }),
+      );
     const indexLine = (page: string) => (kind: string) =>
       pages[page]!.split("\n").find(
         (line) => /^(\| |- )\[/.test(line) && line.includes(`](blocks/${kind}.md)`),
       );
 
-    expect(listedBlocks).toEqual(["page_break", "section", "stack"]);
-    expect(marked((kind) => pages[`blocks/${kind}.md`]!.split("\n## ")[0])).toEqual(listedBlocks);
-    expect(marked(indexLine("README.md"))).toEqual(listedBlocks);
-    expect(marked(indexLine("blocks.md"))).toEqual(listedBlocks);
+    const listed = Object.fromEntries(listedBlocks.map(({ feature, note }) => [feature, note]));
+    expect(Object.keys(listed)).toHaveLength(7);
+    expect(notes((kind) => pages[`blocks/${kind}.md`]!.split("\n## ")[0])).toEqual(listed);
+    expect(notes(indexLine("README.md"))).toEqual(listed);
+    expect(notes(indexLine("blocks.md"))).toEqual(listed);
   });
 
   // `filters` also has a page of its own, which carries the note the way a block page does.
-  test("marks the filters page at the top, and names v0.2 only there", () => {
+  test("marks the filters page at the top", () => {
     const top = generateReference()["filters.md"]!.split("\n## ")[0]!;
-    expect(top).toContain(`（${NOTE}）`);
     expect(top.match(/v0\.2/g)).toHaveLength(1);
+    expect(top).toContain("（v0.2 から）");
   });
 
   test("fails on a listed feature that the schema does not have", () => {

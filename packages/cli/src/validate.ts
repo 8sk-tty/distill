@@ -4,14 +4,16 @@ import {
   type Diagnostic,
   type ParseOptions,
 } from "@8sk-tty/distill-schema";
-import { findV02Features, V02_MIN_RENDERER, type V02Feature } from "./v02-features.ts";
+import { newestFeatures } from "@8sk-tty/distill-schema/internal";
 
 export interface Advisory {
   /** `missing`: no `minRenderer` key. `too_low`: there is one, but it is too old or unreadable. */
   code: "min_renderer_missing" | "min_renderer_too_low";
   message: string;
+  /** The first version of the renderer that shows everything in the document. */
   recommended: string;
-  features: V02Feature[];
+  /** What needs that version. Features that an older one already shows are left out. */
+  features: string[];
 }
 
 /** The outcome for one input; `--json` prints these as they are. Long keys and ids are clipped. */
@@ -65,20 +67,21 @@ function advise(
   declared: string | undefined,
   rendererVersion: string | undefined,
 ): Advisory[] {
-  if (declared !== undefined && compareSemver(declared, V02_MIN_RENDERER) >= 0) return [];
-  const features = findV02Features(input);
-  if (features.length === 0) return [];
-  // Only an object can use v0.2 features.
+  const newest = newestFeatures(input);
+  if (newest === undefined) return [];
+  const { version: recommended, features } = newest;
+  if (declared !== undefined && compareSemver(declared, recommended) >= 0) return [];
+  // Only an object can use a feature.
   const present = Object.hasOwn(input as object, "minRenderer");
   let problem = "";
   if (declared !== undefined) problem = ` (the declared "${declared}" is lower)`;
   else if (present) problem = " (the declared value cannot be read)";
-  let message = `"minRenderer": "${V02_MIN_RENDERER}" is recommended for v0.2 features${problem}: this document uses features that older renderers cannot show (${features.join(", ")})`;
+  let message = `"minRenderer": "${recommended}" is recommended${problem}: this document uses features that older renderers cannot show (${features.join(", ")})`;
   // Without the flag, following the advice would fail with `renderer_too_old`.
-  if (rendererVersion !== undefined && compareSemver(rendererVersion, V02_MIN_RENDERER) < 0)
-    message += `. Then also pass --renderer-version ${V02_MIN_RENDERER}, because this check compares against ${rendererVersion}`;
+  if (rendererVersion !== undefined && compareSemver(rendererVersion, recommended) < 0)
+    message += `. Then also pass --renderer-version ${recommended}, because this check compares against ${rendererVersion}`;
   const code = present ? "min_renderer_too_low" : "min_renderer_missing";
-  return [{ code, message, recommended: V02_MIN_RENDERER, features }];
+  return [{ code, message, recommended, features }];
 }
 
 export function validate(

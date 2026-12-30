@@ -11,13 +11,22 @@ function formatPath(path: DiagnosticPath): string {
 
 const unicodeEscape = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
 
+/** CI services read commands out of a log: `##[…]` or `##vso[…]` anywhere in a line. */
+const LOG_COMMAND = /#(?=#)/g;
+
 /**
- * File names and messages carry text from outside (ids, keys, type names). Control, line-breaking
- * and bidirectional characters are shown escaped, so a document cannot drive the terminal or fake
- * lines of output.
+ * One line of output. File names and messages carry text from outside (ids, keys, type names).
+ * Control, line-breaking and bidirectional characters are shown escaped, so a document cannot drive
+ * the terminal or fake lines of output, and so is what a CI service would read as a command.
  */
-export function printable(text: string): string {
-  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, unicodeEscape);
+export function printable(line: string): string {
+  return (
+    line
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, unicodeEscape)
+      .replace(LOG_COMMAND, unicodeEscape)
+      // `::name::` is a command only at the start of a line.
+      .replace(/^(\s*):(?=:)/, (_, space: string) => `${space}${unicodeEscape(":")}`)
+  );
 }
 
 /**
@@ -25,10 +34,9 @@ export function printable(text: string): string {
  * They only occur inside strings, so escaping them changes neither the values nor the layout.
  */
 export function printableJson(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(
-    /[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
-    unicodeEscape,
-  );
+  return JSON.stringify(value, null, 2)
+    .replace(/[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, unicodeEscape)
+    .replace(LOG_COMMAND, unicodeEscape);
 }
 
 export function formatResult(result: FileResult): string {

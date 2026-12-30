@@ -106,12 +106,12 @@ export function checkTransform(columns: readonly Column[], transform: Transform)
   }
   if (transform.limit !== undefined) out.limit = transform.limit;
   if (transform.pick) {
-    const kept: string[] = [];
+    const kept = new Set<string>();
     transform.pick.forEach((key, i) => {
       if (!typeOf.has(key)) unknownColumn(["pick", i], key);
-      else if (!kept.includes(key)) kept.push(key);
+      else kept.add(key);
     });
-    if (kept.length > 0) out.pick = kept;
+    if (kept.size > 0) out.pick = [...kept];
   }
   const dropped = problems.length > 0;
   return { transform: dropped && Object.keys(out).length === 0 ? undefined : out, problems };

@@ -33,6 +33,7 @@ description: "v1 の中で変わること、変わらないこと。"
 | `messages` | キーを残す |
 | CSS | `--distill-*` の変数の名前と、`@layer distill` の名前を残す |
 | ルート要素 | `ds-root` クラスと、属性 `data-distill-ready`・`data-distill-errors` を残す。Distill の表示はすべて、このクラスの要素の中に出す |
+| `distill validate` | コマンド名、フラグ、終了コードの意味（0: すべて有効、1: 無効な文書がある、2: 使い方の誤りか、ファイルの読み書きなどの失敗）、`--json` の項目を残す |
 | 動く環境 | React・zod・Node.js の対応範囲を狭めない |
 
 次の追加は 1.x でも行います。網羅的な `switch` や、型の全項目を自分で書くコードは、直しが要ることがあります。
@@ -50,7 +51,7 @@ description: "v1 の中で変わること、変わらないこと。"
 - 診断の `message` と、`messages` で上書きしていない画面の文言
 - 色・余白の既定の値と、それによる改ページの位置。変えるときは変更履歴に「見た目の変更」と書く
 - `registry/` からコピーした部品。コピーした後は利用者のコードで、更新は届かない
-- `distill validate` のコマンド。まだ配布していないので、配布するときに約束の範囲を決める
+- `distill validate` の、`--json` を付けないときの出力の形と、`minRenderer` の助言の有無。プログラムで読むときは `--json` を使う
 
 同じ版の Distill に同じ文書と同じ props を渡せば、同じ結果になります。版をまたいだ見た目の一致は約束しません。
 
@@ -63,8 +64,15 @@ description: "v1 の中で変わること、変わらないこと。"
 - 列の `sortable`
 - カーソル方式（`cursorResolvers`）の応答は、100 行ちょうどでなくてもよい（10,000 行まで）
 
-`"none"` か `sortable` を使う文書には `minRenderer: "1.0.0"` を勧めます。`1.0.0-rc.x` はこの指定を
-満たさないので、rc の間は書かないでください。
+`"none"` か `sortable` を使う文書には `minRenderer: "1.0.0-rc.2"` を勧めます（`1.0.0` もこの指定を満たします）。
+
+## 1.0.0 の rc.5 で狭めたもの
+
+正式版の後には狭められないので、先に上限を付けました。超えた文書は、寛容な検証では警告つきで描き、
+厳格モードと `distill validate` ではエラーになります。
+
+- 考察の `highlights` と `concerns` は、それぞれ 100 項目まで描く（`limits.maxInsightItems` で変えられる）。残りは「他 N 件」と出す
+- `transform` の `filter` の `contains` と、`filters` の `search` の `defaultValue` は、200 文字まで。超えた条件や値は使わない
 
 ## 変更の書き方
 

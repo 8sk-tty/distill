@@ -9,6 +9,8 @@ export interface Messages {
   retry: string;
   /** 「他 {count} 件」 */
   omittedRows: string;
+  /** Below a list of an insight with more than `maxInsightItems` items. */
+  omittedItems: string;
   /** The label of a claim that differs from the data. */
   claimWarning: string;
   /** 「{claim}: 本文 {value}、データ {actual}」 */

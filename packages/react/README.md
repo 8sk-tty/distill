@@ -2,7 +2,7 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- v0.7 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
+- スライド（`mode="slides"`）は[スライド](#スライド)
 - ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
@@ -198,7 +198,7 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.8 の機能を使う文書には `"0.8.0"`、v0.7 の機能までなら `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める。rc.2 の機能は `"1.0.0"`（rc の間は書かない）（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.8 の機能を使う文書には `"0.8.0"`、v0.7 の機能までなら `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める。rc.2 の機能は `"1.0.0-rc.2"`（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -755,21 +755,21 @@ export function Report({ document }: { document: unknown }) {
 
 ## `minRenderer`
 
-v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・表の追加フィールドなど）を使う文書には、`"minRenderer": "0.2.0"` を書くことを勧める（必須ではない）。書いておくと、`minRenderer` を判定する古い Renderer が開いたときに「Distill 0.2 以上が必要」の案内が出る（描けるものは描く）。書かないと、0.1 の Renderer では `section` が中身ごと 1 つの代替表示になり、`page_break` は未知のブロックとして見える。CLI（[`@8sk-tty/distill-cli`](../cli/README.md)）は、v0.2 の機能を使っていて `minRenderer` が無い（または 0.2.0 より低い）文書に、`0.2.0` を勧める助言（`min_renderer_missing` / `min_renderer_too_low`）を出す。
+v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・表の追加フィールドなど）を使う文書には、`"minRenderer": "0.2.0"` を書くことを勧める（必須ではない）。書いておくと、`minRenderer` を判定する古い Renderer が開いたときに「Distill 0.2 以上が必要」の案内が出る（描けるものは描く）。書かないと、0.1 の Renderer では `section` が中身ごと 1 つの代替表示になり、`page_break` は未知のブロックとして見える。CLI（[`@8sk-tty/distill-cli`](../cli/README.md)）は、文書が使う機能を調べ、`minRenderer` が無いか低い文書に、書くべき版を勧める（v0.2 から後のすべての版の機能が対象）。
 
-v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複合 / 二軸 / 参照線 / 注釈、テーブルの `groupBy` / 条件付き書式 / 行の展開、折りたたみの `section`、`transform`、`ref` の `paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer が開くと「Distill 0.3 以上が必要」の案内が出る（判定する Renderer の場合）。書かないと、0.2 の Renderer では新しいブロック種別が代替表示になる。CLI は v0.3 の機能を見ない。v0.2 の機能（`section` なら折りたたみのものも含む）を使い `minRenderer` が無い文書には、勧める版として `0.2.0` が出る。v0.3 の機能を使う文書は、助言に関わらず `"0.3.0"` を書く。`0.2.0` 以上を書いた文書には、CLI は何も出さない。
+v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複合 / 二軸 / 参照線 / 注釈、テーブルの `groupBy` / 条件付き書式 / 行の展開、折りたたみの `section`、`transform`、`ref` の `paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer が開くと「Distill 0.3 以上が必要」の案内が出る（判定する Renderer の場合）。書かないと、0.2 の Renderer では新しいブロック種別が代替表示になる。
 
-v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section の `notes`、`report.toc`、チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。CLI は v0.4 の機能も見ない。
+v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section の `notes`、`report.toc`、チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。
 
-v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` のデータセット）を使う文書には、`"minRenderer": "0.5.0"` を書くことを勧める。0.4 の Renderer は `crossFilter` と `when` を無視して描き、`url` を参照するブロックは代替表示にする。CLI は v0.5 の機能も見ない。
+v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` のデータセット）を使う文書には、`"minRenderer": "0.5.0"` を書くことを勧める。0.4 の Renderer は `crossFilter` と `when` を無視して描き、`url` を参照するブロックは代替表示にする。
 
-v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。CLI は v0.6 の機能も見ない。
+v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。
 
-v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。CLI は v0.7 の機能も見ない。
+v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。
 
-v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
+v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。
 
-rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0"` を書くことを勧める。`1.0.0-rc.x` はこの指定を満たさないので、rc の間は書かない。
+rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0-rc.2"` を書くことを勧める（`1.0.0` もこの指定を満たす）。
 
 ## スライド
 
@@ -855,6 +855,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxOptionsPerFilter` | 1,000 | 1 つのフィルタの選択肢（データから作るものも含む） | そのフィルタを使えなくする | `filter_options_limit_exceeded` |
 | `maxRepeatInstances` | 100（最大） | `repeat` の複製（文書の `max` を省くと 24 のまま） | 上限を 100 より下げたとき、`max` をそこまで下げる。文書の `max` が 100 を超えるときは代替表示 | `repeat_limit_exceeded`（100 を超えるときは `block_invalid`） |
 | `maxClaimsPerInsight` | 50（最大） | 1 つの考察の `claims` | 上限を 50 より下げたとき、先頭から上限までを照合する。50 を超えて書くと、その `claims` は全部使わない | `claims_limit_exceeded`（50 を超えるときは `field_dropped`） |
+| `maxInsightItems` | 100 | 1 つの考察の `highlights` と `concerns`（それぞれ） | 先頭から上限までを描き、「他 N 件」と示す。文書には全部残る | `insight_items_limit_exceeded` |
 | `maxCharts` | 300 | チャート（`repeat` の中は複製の数だけ数える） | 後ろのチャートを代替表示 | `charts_limit_exceeded` |
 | `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
 | `maxTotalReplicas` | 2,000 | 文書のすべての `repeat` が作る複製の合計 | 残りの数まで `max` を下げる。残りが無ければ `repeat` を代替表示 | `replicas_limit_exceeded` |
@@ -862,7 +863,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxSeriesPerChart` | 500 | 1 つのチャートの系列 | そのチャートを代替表示 | `chart_series_limit_exceeded` |
 | `maxSlides` | 1,000 | スライド（画面と印刷で同じ） | 先頭から上限までを出し、知らせを付ける | `slides_limit_exceeded` |
 
-- `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。何を切ったかは `ParsedDocument.truncated` で分かる
+- `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。解析で切ったものは `ParsedDocument.truncated` で分かる（描くときに切る `maxInsightItems` は、診断だけ）
 - 診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
 - 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
 - 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい
@@ -948,3 +949,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 
 - スキーマと検証関数: [`@8sk-tty/distill-schema`](../schema/README.md)
 - 設計書: [docs/design/distill-design.html](../../docs/design/distill-design.html)（ADR と食い違ったら ADR が優先）
+
+## ライセンス
+
+[MIT](../../LICENSE)

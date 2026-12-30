@@ -14,6 +14,7 @@
 //     original index is the last tie-breaker, independent of the engine).
 // A sort field that is not a column is ignored. The input array is never mutated.
 import { isCellValueValid, type Column, type Row } from "@8sk-tty/distill-schema";
+import { collatorFor } from "@8sk-tty/distill-schema/internal";
 import type { SortSpec } from "../types.ts";
 
 export interface SortOptions {
@@ -24,24 +25,6 @@ export interface SortResult {
   rows: readonly Row[];
   /** Indexes (into `columns`) of sort columns with at least one cell that does not match its type. */
   mismatchColumns: number[];
-}
-
-export const DEFAULT_SORT_LOCALE = "en-US";
-
-const collators = new Map<string, Intl.Collator>();
-
-export function collatorFor(locale: string | undefined): Intl.Collator {
-  const key = locale ?? DEFAULT_SORT_LOCALE;
-  let collator = collators.get(key);
-  if (!collator) {
-    try {
-      collator = new Intl.Collator(key);
-    } catch {
-      collator = collatorFor(DEFAULT_SORT_LOCALE);
-    }
-    collators.set(key, collator);
-  }
-  return collator;
 }
 
 type SortKeyValue = number | string | undefined;

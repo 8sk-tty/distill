@@ -7,7 +7,8 @@
 //
 //   - A cell is "missing" when it is null, absent, or does not match its column type
 //     (`isCellValueValid` is the judge). A missing cell matches nothing, except `eq null`.
-//   - string:   eq, ne, in, contains. `contains` ignores case with `toLowerCase` (no locale rule).
+//   - string:   eq, ne, in, contains. `contains` ignores case with `toLowerCase` (no locale rule)
+//               and looks for at most `CONTAINS_MAX` characters.
 //   - number:   eq, ne, in, gt, gte, lt, lte, between (numeric).
 //   - boolean:  eq, ne. The value is a boolean, or the strings "true" / "false" (a conditional format
 //               can only hold a string or a number).
@@ -19,12 +20,20 @@
 // Sorting (`sortRows`) is the table's own comparator, ported from the react package: missing cells go
 // LAST in both directions, strings use `Intl.Collator`, and the sort is stable by construction.
 import { isCellValueValid, type Column, type ColumnType, type Row } from "./dataset.ts";
+import { isLongerThan } from "./limits.ts";
+import { remember } from "./small-cache.ts";
 import type { SortSpec } from "./sort.ts";
 
 export type CompareOp = "eq" | "ne" | "in" | "gt" | "gte" | "lt" | "lte" | "contains" | "between";
 
 /** The most values an `in` condition may list (m3.md 3.14). */
 export const IN_MAX = 100;
+
+/**
+ * The longest text (in characters) a `contains` condition may look for. Every row is searched, and
+ * the time of one search grows with the length of the text it looks for.
+ */
+export const CONTAINS_MAX = 200;
 
 const OPS_BY_TYPE: Record<ColumnType, readonly CompareOp[]> = {
   string: ["eq", "ne", "in", "contains"],
@@ -78,7 +87,12 @@ export function opValueProblem(
     return undefined;
   }
   if (Array.isArray(value)) return `"${op}" needs a single value, not a list`;
-  if (op === "contains") return typeof value === "string" ? undefined : `"contains" needs a string`;
+  if (op === "contains") {
+    if (typeof value !== "string") return `"contains" needs a string`;
+    return isLongerThan(value, CONTAINS_MAX)
+      ? `"contains" needs at most ${CONTAINS_MAX} characters`
+      : undefined;
+  }
   return scalarProblem(type, value);
 }
 
@@ -177,16 +191,16 @@ const collators = new Map<string, Intl.Collator>();
 
 export function collatorFor(locale: string | undefined): Intl.Collator {
   const key = locale ?? DEFAULT_SORT_LOCALE;
-  let collator = collators.get(key);
-  if (!collator) {
-    try {
-      collator = new Intl.Collator(key);
-    } catch {
-      collator = collatorFor(DEFAULT_SORT_LOCALE);
-    }
-    collators.set(key, collator);
+  const kept = collators.get(key);
+  if (kept) return kept;
+  let collator: Intl.Collator;
+  try {
+    collator = new Intl.Collator(key);
+  } catch {
+    // Not kept under the refused name: there is no end to those.
+    return collatorFor(DEFAULT_SORT_LOCALE);
   }
-  return collator;
+  return remember(collators, key, collator);
 }
 
 type SortKeyValue = number | string | undefined;

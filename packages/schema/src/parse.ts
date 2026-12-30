@@ -129,6 +129,7 @@ export type DiagnosticCode =
   | "value_too_deep"
   | "repeat_limit_exceeded"
   | "claims_limit_exceeded"
+  | "insight_items_limit_exceeded"
   | "charts_limit_exceeded"
   | "replicas_limit_exceeded"
   | "table_cells_limit_exceeded"
@@ -361,6 +362,7 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "value_too_deep",
   "repeat_limit_exceeded",
   "claims_limit_exceeded",
+  "insight_items_limit_exceeded",
   "charts_limit_exceeded",
   "replicas_limit_exceeded",
   "table_cells_limit_exceeded",
@@ -413,6 +415,7 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "value_too_deep",
   "repeat_limit_exceeded",
   "claims_limit_exceeded",
+  "insight_items_limit_exceeded",
   "charts_limit_exceeded",
   "replicas_limit_exceeded",
   "table_cells_limit_exceeded",
@@ -2190,8 +2193,11 @@ function walk(
     const failed = walkTemplate(ctx, raw, data, path, depth);
     if (failed) return failed;
   }
-  if (type === "insight")
-    limitClaims(ctx, data as unknown as Extract<Block, { type: "insight" }>, path);
+  if (type === "insight") {
+    const insight = data as unknown as Extract<Block, { type: "insight" }>;
+    limitClaims(ctx, insight, path);
+    reportInsightItems(ctx, insight, path);
+  }
 
   const children: BlockNode[] = [];
   if (Array.isArray(rawChildren)) {
@@ -2244,6 +2250,26 @@ function limitClaims(
     `Insight "${block.id}" has ${claims.length} claims; only the first ${most} are checked`,
     { blockId: block.id },
   );
+}
+
+/** The renderer leaves out the rest: the document keeps every item, so that editing it loses none. */
+function reportInsightItems(
+  ctx: Ctx,
+  block: Extract<Block, { type: "insight" }>,
+  path: DiagnosticPath,
+): void {
+  const most = ctx.limits.maxInsightItems;
+  for (const key of ["highlights", "concerns"] as const) {
+    const count = block.props[key]?.length ?? 0;
+    if (count > most)
+      report(
+        ctx,
+        "insight_items_limit_exceeded",
+        [...path, "props", key],
+        `Insight "${block.id}" has ${count} ${key}; only the first ${most} are drawn`,
+        { blockId: block.id },
+      );
+  }
 }
 
 /** What a pass of `limitTree` finds wrong with a block: the block falls back. */

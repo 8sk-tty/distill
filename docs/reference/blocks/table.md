@@ -24,10 +24,10 @@
 | `frozenColumns` | integer |  | 0 以上 | 横にスクロールしても固定する、先頭の列の数。既定 0（v0.2 から） |
 | `mobile` | `"scroll"` \| `"cards"` |  |  | 狭い幅での表示。`scroll` は表の中で横にスクロールし、`cards` は 1 行を 1 枚のカードにする。既定 `scroll`（v0.2 から） |
 | `csv` | boolean |  |  | `false` にすると、この表は CSV を書き出せない。既定 `true`。書き出しのボタンは、Renderer の `csvExport` が `true` のときだけ出る（v0.2 から） |
-| `groupBy` | object |  |  | 行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う |
-| `conditionalFormats` | object[] |  | 20 件以下 | セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー） |
-| `rowDetail` | object |  |  | 行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない |
-| `sparklines` | object[] |  | 10 件以下 | 行の数値から作る、セル内の小さなグラフの列（10 個まで）。`key` が表示だけの列になり、`props.columns` に書くと並べられる（並べ替えには使えない）。描けないもの（列が 2〜60 個でない、列が無い・number でない、`key` がデータセットの列か別の sparkline と重なる）は `sparkline_invalid` を出して、その 1 つだけ取り除く |
+| `groupBy` | object |  |  | 行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う（v0.3 から） |
+| `conditionalFormats` | object[] |  | 20 件以下 | セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー）（v0.3 から） |
+| `rowDetail` | object |  |  | 行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない（v0.3 から） |
+| `sparklines` | object[] |  | 10 件以下 | 行の数値から作る、セル内の小さなグラフの列（10 個まで）。`key` が表示だけの列になり、`props.columns` に書くと並べられる（並べ替えには使えない）。描けないもの（列が 2〜60 個でない、列が無い・number でない、`key` がデータセットの列か別の sparkline と重なる）は `sparkline_invalid` を出して、その 1 つだけ取り除く（v0.4 から） |
 
 ## `props.defaultSort[]`
 
