@@ -66,6 +66,14 @@ description: "v1 の中で変わること、変わらないこと。"
 
 `"none"` か `sortable` を使う文書には `minRenderer: "1.0.0-rc.2"` を勧めます（`1.0.0` もこの指定を満たします）。
 
+## 1.0.0 の rc.5 で狭めたもの
+
+正式版の後には狭められないので、先に上限を付けました。超えた文書は、寛容な検証では警告つきで描き、
+厳格モードと `distill validate` ではエラーになります。
+
+- 考察の `highlights` と `concerns` は、それぞれ 100 項目まで描く（`limits.maxInsightItems` で変えられる）。残りは「他 N 件」と出す
+- `transform` の `filter` の `contains` と、`filters` の `search` の `defaultValue` は、200 文字まで。超えた条件や値は使わない
+
 ## 変更の書き方
 
 v1.0 の後の changeset は、次のように書きます。
