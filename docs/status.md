@@ -30,7 +30,7 @@
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
 - **peerDependencies**: `react`、`react-dom`、`react-is`、`zod`（^4）。
-- **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と remark-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
+- **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と mdast-util-gfm・micromark-extension-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
 - **UI部品**: 自前で作る。shadcn は見た目の見本と CSS 変数名の参考にするだけで、コードは取り込まない。shadcn の変数を読むのは `theme="shadcn"` を指定したときだけ。
 - **フェーズ**:
   - v0.1: 形を固定する（switch とスマホ対応の基本を含む）
@@ -56,7 +56,7 @@
 ## 次の手順
 1. 依存パッケージは推奨の内容で承認済み（2026-12-08）。
    - peerDependencies: react、react-dom、zod
-   - ランタイム依存: recharts、@tanstack/react-virtual、react-markdown、remark-gfm（@tanstack/react-table は 2026-12-09 に削除。表の並べ替えはデータ層で行い、ScreenTable の見出しボタンから操作する）
+   - ランタイム依存: recharts、@tanstack/react-virtual、react-markdown、mdast-util-gfm、micromark-extension-gfm（後の 2 つは 2026-12-31 に remark-gfm から置き換え。remark-gfm は比較テスト用の開発依存。@tanstack/react-table は 2026-12-09 に削除。表の並べ替えはデータ層で行い、ScreenTable の見出しボタンから操作する）
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
    - 追加承認（2026-12-08）: ajv、@types/bun（schema の開発用）、react-is（Recharts 3 が peer 依存として要求。React と同じ版が必要なため Distill でも peerDependencies。開発用とアプリには 19.3.1、React 18 の型確認用には 18.3.1）、@types/react・@types/react-dom（18 と 19）、@tailwindcss/cli、@vitejs/plugin-react、jsonc-parser（Playground だけ）、@axe-core/playwright（e2e）、tailwindcss 3.4.19（e2e の v3 ホストだけ）
    - 追加承認（2026-12-10、M10 のドキュメントサイト用。`apps/docs` だけの依存）: astro、@astrojs/starlight、@astrojs/react

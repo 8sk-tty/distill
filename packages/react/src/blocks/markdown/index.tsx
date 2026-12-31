@@ -1,11 +1,11 @@
 import { type ComponentProps, type JSX, useContext, useEffect, useMemo, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { MARKDOWN_MAX_CODE_POINTS } from "@8sk-tty/distill-schema/internal";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { remarkGfmReading } from "./gfm.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
 import { BlockSourceContext, SettledEmpty } from "../../ui/block-slots.tsx";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
@@ -57,7 +57,7 @@ function createComponents(print: boolean): Components {
   return {
     a: (props: Tag<"a"> & { "data-footnote-backref"?: unknown }) => {
       const { node: _node, href, children } = props;
-      // Footnotes: remark-gfm 4 cannot turn them off. Fragment links are not allowed (http / https /
+      // Footnotes: `gfm.ts` reads them as remark-gfm does. Fragment links are not allowed (http / https /
       // mailto only), so a footnote reference stays plain text and its "↩" back link is dropped.
       if (props["data-footnote-backref"] !== undefined) return null;
       if (!isAllowedHref(href)) return <>{children}</>;
@@ -79,7 +79,7 @@ function createComponents(print: boolean): Components {
         {children}
       </h1>
     ),
-    // The sr-only "Footnotes" heading that remark-gfm adds is English text no message can replace: dropped.
+    // The sr-only "Footnotes" heading that react-markdown adds is English text no message can replace: dropped.
     h2: ({ node: _node, id, children }: Tag<"h2">) =>
       id === "footnote-label" ? null : (
         <h2 className="ds:mt-4 ds:mb-2 ds:text-(length:--ds-h3-size) ds:leading-[var(--ds-heading-line-height,calc(1.75/1.125))] ds:font-semibold ds:first:mt-0">
@@ -245,7 +245,7 @@ const COMPONENTS: Record<"screen" | "print", Record<MarkdownVariant, Components>
   },
 };
 
-const REMARK_PLUGINS = [remarkGfm, remarkTreeLimits];
+const REMARK_PLUGINS = [remarkGfmReading, remarkTreeLimits];
 
 /** `urlTransform` runs before `components`; both apply the same allow-list. */
 const urlTransform = (url: string): string => (isAllowedHref(url) ? url.trim() : "");
