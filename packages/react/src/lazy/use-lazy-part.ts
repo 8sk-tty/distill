@@ -11,13 +11,13 @@ export function useLazyPartState<T>(part: LazyPart<T>): LazyPartState<T> {
 
 const WAITING = { status: "loading", attempt: 0 } as const;
 
-/** A part as one component sees it: subscribing asks for it, and a failure of an earlier attempt is not shown. */
-function viewOf<T>(part: LazyPart<T>) {
+/** A part as one component sees it: subscribing asks for it (`ask`), and a failure of an earlier attempt is not shown. */
+function viewOf<T>(part: LazyPart<T>, ask: boolean) {
   let since = Number.POSITIVE_INFINITY;
   return {
     subscribe: (listener: () => void) => {
       const leave = part.subscribe(listener);
-      since = part.load();
+      since = ask ? part.load() : 0;
       return leave;
     },
     getState: (): LazyPartState<T> => {
@@ -29,9 +29,10 @@ function viewOf<T>(part: LazyPart<T>) {
 
 /**
  * Asks for the part when the component appears, and returns its state as this component sees it: a failure from before
- * it appeared is not its own, since appearing starts another attempt. `part` is the same for the life of the component.
+ * it appeared is not its own, since appearing starts another attempt. With `ask` false
+ * it only watches, and an earlier failure is its own. Both arguments are the same for the life of the component.
  */
-export function useLazyPart<T>(part: LazyPart<T>): LazyPartState<T> {
-  const [view] = useState(() => viewOf(part));
+export function useLazyPart<T>(part: LazyPart<T>, ask = true): LazyPartState<T> {
+  const [view] = useState(() => viewOf(part, ask));
   return useSyncExternalStore(view.subscribe, view.getState, part.getServerState);
 }

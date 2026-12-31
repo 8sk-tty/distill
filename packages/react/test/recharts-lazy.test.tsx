@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { act, StrictMode, type ReactNode, useEffect } from "react";
 import type { Root } from "react-dom/client";
+import { getMessages } from "../src/i18n/index.ts";
 import { rechartsPart } from "../src/blocks/chart/recharts-lazy.ts";
 import {
   type ChartAdapter,
@@ -66,6 +67,7 @@ function mount(node: ReactNode) {
   render(node);
   return {
     render,
+    count: (text: string) => element.textContent.split(text).length - 1,
     drawn: () => element.find((el) => el.hasAttribute("data-drawn")).length,
     failed: () => element.find((el) => el.getAttribute("data-distill-status") === "error").length,
   };
@@ -307,5 +309,61 @@ describe("a failure or a late read in a document", () => {
     await failAttempt();
     await settle();
     expect(codes(told)).toEqual(["ready_timeout root"]);
+  });
+});
+
+describe("Ctrl+P before Recharts is read", () => {
+  const NOT_LOADED = getMessages("en").chartPrintNotLoaded;
+  const browserPrint = async (event: "beforeprint" | "afterprint") => {
+    await act(async () => {
+      globalThis.dispatchEvent(new Event(event));
+    });
+    await settle();
+  };
+  const open = (chartAdapters?: ChartAdapter[]) => {
+    chartComponent = DrawnAndSettled;
+    return mount(
+      <DistillRenderer
+        document={documentOf([chart, closed])}
+        locale="en"
+        {...(chartAdapters && { chartAdapters })}
+      />,
+    );
+  };
+
+  test("a note stands for each chart, also one that only paper shows; the charts are drawn after the print", async () => {
+    const view = open();
+    expect(view.count(NOT_LOADED)).toBe(0);
+    await browserPrint("beforeprint");
+    expect(view.count(NOT_LOADED)).toBe(2);
+    await browserPrint("afterprint");
+    expect(view.count(NOT_LOADED)).toBe(0);
+    await answer(0);
+    expect([view.drawn(), reads.length]).toEqual([1, 1]);
+  });
+
+  test("once it is read, the print shows the charts", async () => {
+    const view = open();
+    await answer(0);
+    await browserPrint("beforeprint");
+    expect([view.count(NOT_LOADED), view.drawn()]).toEqual([0, 2]);
+    await browserPrint("afterprint");
+  });
+
+  test("after a failure the print asks for nothing", async () => {
+    const view = open();
+    await failAttempt();
+    await browserPrint("beforeprint");
+    expect(reads).toHaveLength(2);
+    expect(view.count(NOT_LOADED)).toBe(1); // the chart in the closed section; the other shows its fallback
+    await browserPrint("afterprint");
+  });
+
+  test("a host's own chart is printed as it is", async () => {
+    const own: ChartAdapter = { ...rechartsAdapter, name: "host", component: DrawnAndSettled };
+    const view = open([own]);
+    await browserPrint("beforeprint");
+    expect([view.count(NOT_LOADED), view.drawn()]).toEqual([0, 2]);
+    await browserPrint("afterprint");
   });
 });

@@ -179,7 +179,7 @@ export interface Messages {
   loadMore: string;
   /** Print note: the rows of this block were never loaded; print with the print button. */
   printNotLoaded: string;
-  /** Print note: the chart's rows were never loaded; print with the print button. */
+  /** Print note: the chart's rows, or the code that draws it, were never loaded; print with the print button. */
   chartPrintNotLoaded: string;
   /** Print note when rows are omitted and the total is unknown (a cursor-paged table). */
   rowsOmittedUnknown: string;

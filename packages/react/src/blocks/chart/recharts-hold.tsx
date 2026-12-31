@@ -9,12 +9,13 @@ import { CHART_DRAWING, rechartsPart } from "./recharts-lazy.ts";
 
 /**
  * Mounted once per readiness wait (`key` = its generation key), so that each wait registers its own hold in the commit
- * that starts it, and tries again after a failure.
+ * that starts it, and tries again after a failure. A Ctrl+P snapshot is a wait of its own, but cannot use what it would
+ * ask for.
  */
 export function RechartsHold() {
-  const { status } = useLazyPart(rechartsPart);
+  const { claimRenderEvent, documentVersion, dataPurpose } = useInternals();
+  const { status } = useLazyPart(rechartsPart, dataPurpose !== "snapshot");
   const { emit } = useRenderContext();
-  const { claimRenderEvent, documentVersion } = useInternals();
   useFailableHold(
     CHART_DRAWING,
     status === "loaded" ? "done" : status === "failed" ? "failed" : "waiting",
