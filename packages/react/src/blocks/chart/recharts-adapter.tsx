@@ -1,5 +1,6 @@
 // The built-in chart adapter (docs/design/v1/m6.md 3.1). Its component stays the same before and after Recharts is
-// read: it draws nothing until then, and the chart after (docs/design/v1/m10-rc7.md 2.1).
+// read: it draws nothing until then (a Ctrl+P print gets a note instead), and the chart after (docs/design/v1/m10-rc7.md
+// 2.1, 2.3).
 import { useContext, useEffect } from "react";
 import { ThrowsToBlockContext, useLazyPart, useLazyPartState } from "../../lazy/use-lazy-part.ts";
 import type { ChartAdapter, ChartAdapterProps } from "./adapter.ts";
@@ -16,14 +17,19 @@ function LazyRechartsChart(props: ChartAdapterProps) {
   // Ctrl+P cannot wait for a file. The block writes this note itself where its adapter is the built-in one; it cannot
   // know that a host's component draws the built-in chart.
   if (snapshot && status !== "loaded" && messages) {
-    return <NotLoadedNote>{messages.chartPrintNotLoaded}</NotLoadedNote>;
+    return <NotLoadedNote onSettled={props.onSettled} text={messages.chartPrintNotLoaded} />;
   }
   return <AskedChart {...props} />;
 }
 
-function NotLoadedNote({ children }: { children: string }) {
+function NotLoadedNote({
+  text,
+  onSettled,
+}: { text: string } & Pick<ChartAdapterProps, "onSettled">) {
   useStandIn(CHART_DRAWING, true);
-  return <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{children}</p>;
+  // The note is all this print gets, so the block must not wait for a chart (as for the block's own note, logic.ts).
+  useEffect(() => onSettled("success"), [onSettled]);
+  return <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{text}</p>;
 }
 
 function AskedChart(props: ChartAdapterProps) {

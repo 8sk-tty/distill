@@ -66,6 +66,39 @@ describe("waterfall annotations sit on the bar's top, and the bounds are checked
     );
     expect(planned.annotations.map((a) => a.y)).toEqual([1_000_000]);
   });
+  test("more annotations do not read every row again", () => {
+    const readsWith = (count: number) => {
+      let reads = 0;
+      const cp = readChartProps({
+        x: "x",
+        chartType: "waterfall",
+        series: [{ field: "change" }],
+        annotations: Array.from({ length: count }, (_, i) => ({
+          x: `r${i}`,
+          series: "change",
+          text: "t",
+        })),
+      });
+      const counted = toChartRows(
+        Array.from({ length: 1_000 }, (_, i) => ({ x: `r${i}`, change: 1 })) as never,
+        cp.x,
+        ["change"],
+      ).map(
+        (row) =>
+          new Proxy(row, {
+            get(target, key, receiver) {
+              if (key === "change") reads += 1;
+              return Reflect.get(target, key, receiver);
+            },
+          }),
+      );
+      const series = planSeries({ cp, hidden: [], columns: [] });
+      expect(planMarks({ cp, series, rows: counted }).annotations).toHaveLength(count);
+      return reads;
+    };
+    // One more read for each annotation's own row at most, not 1,000.
+    expect(readsWith(20) - readsWith(1)).toBeLessThan(100);
+  });
 });
 
 describe("waterfallPlacement: what is written above a bar, and how far an annotation is lifted", () => {

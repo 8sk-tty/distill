@@ -377,6 +377,30 @@ describe("Ctrl+P before Recharts is read", () => {
     await browserPrint("afterprint");
   });
 
+  test("the note settles a chart inside a host's component: the print does not wait until the timeout", async () => {
+    const wrapped: ChartAdapter = {
+      ...rechartsAdapter,
+      name: "host",
+      component: (props) => <Component {...props} />,
+    };
+    const codes: string[] = [];
+    const view = mount(
+      <DistillRenderer
+        document={documentOf([chart])}
+        locale="en"
+        readyTimeout={30}
+        chartAdapters={[wrapped]}
+        onError={(e) => {
+          if (e.kind === "diagnostics") codes.push(...e.diagnostics.map((d) => d.code));
+        }}
+      />,
+    );
+    await browserPrint("beforeprint");
+    await settle();
+    expect([view.count(NOT_LOADED), codes]).toEqual([1, []]);
+    await browserPrint("afterprint");
+  });
+
   test("a host's own chart is printed as it is", async () => {
     const own: ChartAdapter = { ...rechartsAdapter, name: "host", component: DrawnAndSettled };
     const view = open([own]);

@@ -4,7 +4,6 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
 import type { BlockDiagnosticInput } from "../diagnostic-path.ts";
-import { extentOf } from "../../extent.ts";
 import { waterfallSteps } from "./derived.ts";
 import {
   stackDataKey,
@@ -302,6 +301,24 @@ export function planMarks(input: {
 
   const annotations: AnnotationPlan[] = [];
   const unmatched: number[] = [];
+  /** Per waterfall field: its steps, and the largest running total up to each row. Read once, not per annotation. */
+  const waterfalls = new Map<
+    string,
+    { steps: ReturnType<typeof waterfallSteps>; reach: number[] }
+  >();
+  const waterfallOf = (field: string) => {
+    let found = waterfalls.get(field);
+    if (found === undefined) {
+      const steps = waterfallSteps(
+        rows.map((r) => toFiniteNumber(r[field]) ?? null),
+        totals,
+      );
+      let max = 0;
+      found = { steps, reach: steps.map((s) => (max = Math.max(max, Math.abs(s?.end ?? 0)))) };
+      waterfalls.set(field, found);
+    }
+    return found;
+  };
   cp.annotations.forEach((a, index) => {
     if (rows.length === 0) return; // nothing to match against: not drawn, not reported
     const atX = (r: ChartRow) => sameX(r[X_KEY], a.x);
@@ -342,13 +359,12 @@ export function planMarks(input: {
       }
     }
     if (cp.chartType === "waterfall") {
-      const values = rows.map((r) => toFiniteNumber(r[target.field]) ?? null);
-      const steps = waterfallSteps(values, totals);
+      const { steps, reach } = waterfallOf(target.field);
       const at = rows.indexOf(row);
       const step = steps[at];
       if (step !== undefined) y = Math.max(step.start, step.end);
       // Only the running totals up to this bar made its value: a later one must not widen the tolerance.
-      scale = extentOf(steps.slice(0, at + 1).map((s) => Math.abs(s?.end ?? 0))).max;
+      scale = reach[at] ?? 0;
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];
