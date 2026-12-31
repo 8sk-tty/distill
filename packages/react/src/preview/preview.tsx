@@ -17,7 +17,8 @@ import {
 import { ChartAdaptersContext } from "../blocks/chart/registry.ts";
 import { ATTR } from "../internal/contracts.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
-import { useChildTree } from "../ready/index.tsx";
+import { CHART_DRAWING } from "../blocks/chart/recharts-lazy.ts";
+import { useChildTree, useStandIn } from "../ready/index.tsx";
 import { useRenderContext } from "../renderer/context.ts";
 import {
   InternalsContext,
@@ -55,6 +56,8 @@ export function Preview(): ReactNode {
     adapters: useContext(ChartAdaptersContext),
   });
   const inRoot = useChildTree(key);
+  // The copy mounts every chart, and hands over the errors of those that could not be drawn.
+  useStandIn(CHART_DRAWING, true);
   const copyErrorKeys = useRef<readonly string[]>([]);
   const scheduleRef = useRef<() => void>(undefined);
 

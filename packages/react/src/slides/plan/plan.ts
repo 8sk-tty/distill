@@ -63,7 +63,7 @@ function groupsOf(root: BlockNode, selection: Selection): Group[] {
       .reverse()
       .find((e): e is BlockEntry => e !== "break");
     if (last) last.footers = [...(last.footers ?? []), ...nodes];
-    else groups.at(-1)?.tail.push(...nodes);
+    else for (const node of nodes) groups.at(-1)?.tail.push(node);
   };
   const walk = (entries: readonly Entry[], how: Walk) => {
     for (const entry of entries) {

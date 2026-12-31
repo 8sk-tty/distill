@@ -13,7 +13,9 @@
 - 1.0.0-rc.3（rc.2 のコードレビューとセキュリティの点検で見つかった不具合の修正。文書全体の合計の上限 4 つ。`docs/design/v1/m10-rc3.md`）は実装が済んだ（公開はしていない）。
 - 1.0.0-rc.4（正式版の前の仕上げ。互換性の約束、Node.js の下限、見た目と入力の不具合の修正。`docs/design/v1/m10-rc4.md`）は実装が済んだ（公開はしていない）。
 - 1.0.0-rc.5（`distill validate` をファイル 1 つで配布できる形にする、MIT ライセンス、考察の箇条書きと `contains` の上限。`docs/design/v1/m10-rc5.md`）は実装が済んだ（公開はしていない）。
-- 1.0.0-rc.6（markdown の表の合計の上限、件数の 2 乗・3 乗で増える計算の解消、絞り込みの要約の文字の向き。`docs/design/v1/m10-rc6.md`）は実装が済んだ（公開はしていない）。1.0.0 にするかはユーザーが決める。
+- 1.0.0-rc.6（markdown の表の合計の上限、件数の 2 乗・3 乗で増える計算の解消、絞り込みの要約の文字の向き。`docs/design/v1/m10-rc6.md`）は実装が済んだ（公開はしていない）。
+- 1.0.0-rc.7（最初に読み込む量の削減。グラフとスライドのページ割りを後から読む。`docs/design/v1/m10-rc7.md`）は実装が済んだ（公開はしていない）。1.0.0 にするかはユーザーが決める。
+- 次は 1.0.0-rc.8（対応する大きさの目安と、超えたときの警告）。測定と設計から始める。
 - 残り: 手動の確認（`docs/release/v1.0-print-check.md`。印刷 39 通りとその他の 3 行、日本語入力 6 つ × 2 ブラウザ）。
 - 設計レビューは Claude Opus で3回行い、指摘はすべて設計書に反映した（`docs/design/reviews/`）。
 
@@ -30,7 +32,7 @@
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
 - **peerDependencies**: `react`、`react-dom`、`react-is`、`zod`（^4）。
-- **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と remark-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
+- **技術スタック**: Zod 4、Recharts 3、TanStack Virtual、react-markdown と mdast-util-gfm・micromark-extension-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
 - **UI部品**: 自前で作る。shadcn は見た目の見本と CSS 変数名の参考にするだけで、コードは取り込まない。shadcn の変数を読むのは `theme="shadcn"` を指定したときだけ。
 - **フェーズ**:
   - v0.1: 形を固定する（switch とスマホ対応の基本を含む）
@@ -56,7 +58,7 @@
 ## 次の手順
 1. 依存パッケージは推奨の内容で承認済み（2026-12-08）。
    - peerDependencies: react、react-dom、zod
-   - ランタイム依存: recharts、@tanstack/react-virtual、react-markdown、remark-gfm（@tanstack/react-table は 2026-12-09 に削除。表の並べ替えはデータ層で行い、ScreenTable の見出しボタンから操作する）
+   - ランタイム依存: recharts、@tanstack/react-virtual、react-markdown、mdast-util-gfm、micromark-extension-gfm（後の 2 つは 2026-12-31 に remark-gfm から置き換え。remark-gfm は比較テスト用の開発依存。@tanstack/react-table は 2026-12-09 に削除。表の並べ替えはデータ層で行い、ScreenTable の見出しボタンから操作する）
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
    - 追加承認（2026-12-08）: ajv、@types/bun（schema の開発用）、react-is（Recharts 3 が peer 依存として要求。React と同じ版が必要なため Distill でも peerDependencies。開発用とアプリには 19.3.1、React 18 の型確認用には 18.3.1）、@types/react・@types/react-dom（18 と 19）、@tailwindcss/cli、@vitejs/plugin-react、jsonc-parser（Playground だけ）、@axe-core/playwright（e2e）、tailwindcss 3.4.19（e2e の v3 ホストだけ）
    - 追加承認（2026-12-10、M10 のドキュメントサイト用。`apps/docs` だけの依存）: astro、@astrojs/starlight、@astrojs/react

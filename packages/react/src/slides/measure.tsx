@@ -20,6 +20,7 @@ import { Card } from "../ui/card.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
+import type { Deadline } from "./deadline.ts";
 import { unsettledLog } from "./late.ts";
 import type { MeasureReplica } from "./plan/index.ts";
 import { replicaTitle } from "./plan/replicas.ts";
@@ -45,12 +46,6 @@ const NO_ORIGINS: readonly string[] = [];
 const STAGE_WIDTH_PX = 1280;
 /** The longest one wait for a custom block to settle; the deck's deadline bounds all of them. */
 const SETTLE_WAIT_MS = 3000;
-
-/** `performance.now()` times: the last moment to wait to, and when the renderer's timeout fires. */
-export interface Deadline {
-  at: number;
-  end: number;
-}
 
 /** The milliseconds left to wait; endless without a deadline, or once the renderer has given up. */
 function timeLeft(deadline: Deadline | undefined): number {

@@ -2,15 +2,7 @@
 // Installs run with --offline from the local pnpm store; if a package is missing from the store the check is
 // recorded as UNVERIFIED (with the reason), never skipped silently.
 import { createRequire } from "node:module";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSize, kb, parseJsonc, readJson, record, REPO, run } from "./lib.mjs";
 
@@ -211,15 +203,17 @@ function viteConsumer({ workDir, tarballs, logFile }) {
 
   const cssText = readFileSync(join(dir, "dist/assets", css));
   const hasLayer = cssText.toString("utf8").includes("@layer distill");
-  const total = js.reduce((sum, file) => sum + statSync(join(dir, "dist/assets", file)).size, 0);
-  const totalGzip = js.reduce(
-    (sum, file) => sum + gzipSize(readFileSync(join(dir, "dist/assets", file))),
-    0,
-  );
+  // Vite names every script the entry imports statically in index.html (the entry itself and `modulepreload` links).
+  const html = readFileSync(join(dir, "dist/index.html"), "utf8");
+  const first = js.filter((file) => html.includes(`/${file}"`));
+  const gzipOf = (files) =>
+    kb(
+      files.reduce((sum, file) => sum + gzipSize(readFileSync(join(dir, "dist/assets", file))), 0),
+    );
   record(
     hasLayer ? "ok" : "FAIL",
     label,
-    `vite build exit 0; bundle JS ${kb(total)} (${kb(totalGzip)} gzip), CSS ${kb(cssText.length)} (${kb(gzipSize(cssText))} gzip), CSS has "@layer distill": ${hasLayer}`,
+    `vite build exit 0; JS gzip ${gzipOf(first)} at first, ${gzipOf(js.filter((file) => !first.includes(file)))} later, CSS ${kb(cssText.length)} (${kb(gzipSize(cssText))} gzip), CSS has "@layer distill": ${hasLayer}`,
   );
 }
 

@@ -8,6 +8,7 @@ import { placeTexts, textBox, type TextBox } from "./label-placement.ts";
 import { keptInside, labelStep } from "./label-thinning.ts";
 import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
 import type { AxisId, PlannedSeries } from "./plan.ts";
+import { belowOf } from "./stack-below.ts";
 
 type Anchor = "start" | "middle" | "end";
 
@@ -149,17 +150,16 @@ function valueLabels(p: LayoutInput, frame: LayoutFrame) {
   const slots = barSlots(p.series, band);
   const visible = p.series.filter((s) => !s.hidden);
 
-  visible.forEach((s, order) => {
+  // what Recharts has stacked under a series
+  const below = belowOf(visible);
+
+  visible.forEach((s) => {
     const yOf = frame.y(s.axis);
     if (yOf === undefined) return;
     const axis = p.axes[s.axis];
     const clipped = axis?.min !== undefined || axis?.max !== undefined;
     const base = Math.min(Math.max(0, axis?.min ?? -Infinity), axis?.max ?? Infinity);
     const stacked = s.stackId !== undefined || s.dataKey !== s.field;
-    // the series Recharts has stacked under this one
-    const below = visible
-      .slice(0, order)
-      .filter((o) => o.kind === s.kind && o.stackId !== undefined && o.stackId === s.stackId);
     const slot = slots.get(s.index);
     const xOf = (place: number) => {
       const value = places.values[place];
@@ -186,7 +186,7 @@ function valueLabels(p: LayoutInput, frame: LayoutFrame) {
       if (slot !== undefined && slot.size < MIN_ROOM) return;
       let y: number;
       if (stacked && s.kind !== "line") {
-        const under = below.reduce((sum, o) => sum + (Number(row[o.field]) || 0), 0);
+        const under = below(row, s.index).sum;
         const part = visiblePart(yOf(under), yOf(under + value), plot);
         if (!(part.height >= MIN_ROOM)) return;
         y = part.top + part.height / 2 + 4;

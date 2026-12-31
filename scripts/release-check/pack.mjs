@@ -29,9 +29,10 @@ const PACKAGES = [
       "LICENSE",
       "package.json",
     ],
-    sized: ["dist/index.js", "dist/styles.css"],
+    // index.js is the entry; which code is in which other file is the bundler's choice.
+    sized: ["dist/index.js", "dist/*.js", "dist/styles.css"],
     // `VERSION` (src/version.ts) is a literal that `changeset version` does not touch; it must match the packed manifest.
-    versionConstantIn: "dist/index.js",
+    versionConstant: true,
   },
   {
     name: "@8sk-tty/distill-cli",
@@ -40,6 +41,8 @@ const PACKAGES = [
     sized: ["dist/bin.js"],
   },
 ];
+
+const DIST_JS = /^dist\/[^/]+\.js$/;
 
 /** Every string target of an `exports` map, with the path of conditions that led to it. */
 function exportTargets(node, path = []) {
@@ -116,16 +119,15 @@ export function packAll({ workDir, skipBuild }) {
       workspaceRanges.join(", "),
     );
 
-    if (pkg.versionConstantIn) {
-      const label = `${pkg.name}: VERSION in packed ${pkg.versionConstantIn} equals the packed manifest version`;
-      const bundle = files.includes(pkg.versionConstantIn)
-        ? readFromTarball(tgz, pkg.versionConstantIn).toString("utf8")
-        : "";
-      const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
-      if (!files.includes(pkg.versionConstantIn))
-        record("FAIL", label, `${pkg.versionConstantIn} is not in the tarball`);
-      else if (!match)
-        record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
+    if (pkg.versionConstant) {
+      const label = `${pkg.name}: VERSION in the packed JavaScript equals the packed manifest version`;
+      const match = files
+        .filter((file) => DIST_JS.test(file))
+        .map((file) =>
+          /\bVERSION\s*=\s*"([^"]+)"/.exec(readFromTarball(tgz, file).toString("utf8")),
+        )
+        .find(Boolean);
+      if (!match) record("FAIL", label, `no VERSION = "..." found in dist/*.js`);
       else
         record(
           match[1] === manifest.version ? "ok" : "FAIL",
@@ -146,7 +148,10 @@ export function packAll({ workDir, skipBuild }) {
       dangling.join(", "),
     );
 
-    for (const entry of pkg.sized.filter((name) => files.includes(name))) {
+    const sized = pkg.sized.flatMap((name) =>
+      name === "dist/*.js" ? files.filter((file) => DIST_JS.test(file)) : [name],
+    );
+    for (const entry of new Set(sized.filter((name) => files.includes(name)))) {
       const bytes = readFromTarball(tgz, entry);
       sizes.push({ pkg: pkg.name, entry, raw: bytes.length, gzip: gzipSize(bytes) });
     }
@@ -165,17 +170,17 @@ export function packAll({ workDir, skipBuild }) {
   }
 
   console.log("\nSizes (from the tarballs)");
-  console.log("package                    file              raw        gzip");
+  console.log("package                    file                          raw       gzip");
   for (const s of sizes)
     console.log(
-      `${s.pkg.padEnd(26)} ${s.entry.padEnd(17)} ${kb(s.raw).padStart(10)} ${kb(s.gzip).padStart(10)}`,
+      `${s.pkg.padEnd(26)} ${s.entry.padEnd(24)} ${kb(s.raw).padStart(10)} ${kb(s.gzip).padStart(10)}`,
     );
   for (const [name, tgz] of Object.entries(tarballs))
     console.log(
-      `${name.padEnd(26)} (tarball)${"".padEnd(8)} ${kb(statSync(tgz).size).padStart(10)}`,
+      `${name.padEnd(26)} (tarball)${"".padEnd(15)} ${kb(statSync(tgz).size).padStart(10)}`,
     );
   console.log(
-    "(dist/index.js is the main entry; the chunks it imports, if any, are listed above)\n",
+    "(dist/index.js is the main entry; scripts/check-initial-load.mjs measures what an app downloads first)\n",
   );
 
   checkInstalledCli({ tarballs, workDir, logFile });

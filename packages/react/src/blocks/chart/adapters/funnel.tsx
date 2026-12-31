@@ -3,6 +3,7 @@
 // into the stage. A label that does not fit its column is cut short; the tooltip has it in full. A stage of zero has
 // its texts and no shape.
 import { Funnel, FunnelChart } from "recharts";
+import { extentOf } from "../../../extent.ts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { ANIMATION_MS } from "../logic.ts";
 import { Mark } from "../mark-layer.tsx";
@@ -13,10 +14,10 @@ import { tipTooltip } from "./tip.tsx";
 
 const FONT_SIZE = 12;
 const GAP = 8;
-const columnWidth = (texts: string[], chartWidth: number) =>
-  Math.ceil(
-    Math.min(chartWidth * SIDE_MAX, Math.max(0, ...texts.map((t) => textWidth(t, FONT_SIZE)))),
-  );
+const columnWidth = (texts: string[], chartWidth: number) => {
+  const longest = extentOf(texts.map((t) => textWidth(t, FONT_SIZE))).max;
+  return Math.ceil(Math.min(chartWidth * SIDE_MAX, Math.max(0, longest)));
+};
 
 interface StageProps {
   x?: number;

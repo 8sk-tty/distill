@@ -33,5 +33,9 @@ import button from "../../snippets/print-button.tsx?raw";
 ホストの画面は隠さず、Distill の部分だけを印刷向けに描き直します。resolver は呼び直さないため、
 `paging` が `page` か `cursor` の `ref` のデータセットは画面に読み込み済みの行だけが印刷されます。
 
+グラフとスライドを描く部品は、最初の描画の直後に別のファイルとして読み込みます。`onReady`（`data-distill-ready="true"`）
+より前に Ctrl+P を押すと、グラフやスライドの場所に「読み込まれていません」の文が出ることがあります。印刷ボタンと
+`target="print"` は、読み込みを待ってから印刷の準備を終えます（待つ時間は `readyTimeout` まで）。
+
 改ページの規則と確かめた規模は `packages/react/README.md` の「印刷」、確認できていないブラウザは
 `docs/print-check.md` を参照してください。

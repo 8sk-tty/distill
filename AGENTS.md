@@ -5,7 +5,7 @@
 ## スタック
 - ランタイム / テスト: Node.js（ESM 専用で配布）。スキーマとロジックは `bun test`、画面と PDF は Playwright
 - パッケージ管理: pnpm workspaces（npm / yarn は使わない）。リリースは Changesets
-- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
+- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Virtual、react-markdown + mdast-util-gfm / micromark-extension-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
 - DB・認証・デプロイ: なし（npm パッケージ。Playground と example-next はローカルで動かす）
 
 ## シークレット（`.env` は作らない）
@@ -21,6 +21,7 @@
 - lint: `pnpm lint`（Oxlint。エラーで失敗し、警告では失敗しない。自動修正は `pnpm lint:fix`。設定は `.oxlintrc.json`）
 - 書式: `pnpm format:check`（Oxfmt。整形して反映するのは `pnpm format`。設定は `.oxfmtrc.json`。整形が 1 回で収束しないファイルがあるので、`format:check` が落ちたら `pnpm format` を 2 回流す）
 - ビルド: `pnpm build`（schema → react → apps / hosts の順）、続けて `pnpm --filter @8sk-tty/distill-schema smoke`
+- 最初に読み込む量: `pnpm build` の後に `node scripts/check-initial-load.mjs`（小さな Vite アプリの本番ビルドで、入口が静的に読む範囲の gzip の上限と、Recharts・スライドの計画・markdown の書き出しが入っていないことを調べる。CI でも走る。上限はスクリプトの `LIMIT_KB`）
 - CLI: `pnpm --filter @8sk-tty/distill-schema build` と `pnpm --filter @8sk-tty/distill-cli build` の後に `node packages/cli/dist/bin.js validate samples/clean/kpi-dashboard.json`（有効なら `OK` で終了コード 0、無効な文書があれば 1）。テストは `pnpm --filter @8sk-tty/distill-cli test`（`pnpm test` にも入る）
 - registry: `pnpm --filter distill-registry test`（コピー用部品の `registry/test`。`pnpm test` にも入る）
 - 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）

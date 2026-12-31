@@ -299,7 +299,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <tr><td data-l="レイヤー">UI</td><td data-l="推奨">React 18.3 / 19（peerDependencies）</td><td data-l="理由">Next.js App Router での利用が主。Renderer は <code>"use client"</code> 付きで配布</td></tr>
     <tr><td data-l="レイヤー">UI部品</td><td data-l="推奨">自前の最小限の部品</td><td data-l="理由">必要なのは Card・Table・Badge・Skeleton 程度。shadcn は余白や角丸の値と CSS 変数名の見本としてだけ参照し、コードは取り込まない</td></tr>
     <tr class="rec"><td data-l="レイヤー">チャート</td><td data-l="推奨">Recharts 3</td><td data-l="理由">shadcn/ui charts と同じ基盤でテーマ変数がそのまま揃う。SVGなので印刷がきれい</td></tr>
-    <tr><td data-l="レイヤー">テーブル</td><td data-l="推奨">@tanstack/react-table + react-virtual</td><td data-l="理由">ヘッドレスなので印刷時にネイティブの table に描き分けられる。事実上の標準</td></tr>
+    <tr><td data-l="レイヤー">テーブル</td><td data-l="推奨">自前の表 + @tanstack/react-virtual</td><td data-l="理由">印刷時にネイティブの table に描き分けられる。並べ替えと検索は自前で足りるので、@tanstack/react-table は 2026-12-09 に外した</td></tr>
     <tr><td data-l="レイヤー">Markdown</td><td data-l="推奨">react-markdown（生HTMLは無効）</td><td data-l="理由">AIが書いた文章をHTMLとして描画しない。使える要素を許可リストで制限する</td></tr>
     <tr><td data-l="レイヤー">数値・日付の整形</td><td data-l="推奨">Intl（標準API）のみ</td><td data-l="理由">依存ゼロ。<code>format</code> の指定をそのまま Intl のオプションに対応させる</td></tr>
     <tr class="rec"><td data-l="レイヤー">CSS</td><td data-l="推奨">Tailwind v4 でビルドし、CSSを同梱</td><td data-l="理由">利用者側のTailwindの有無やバージョンに左右されない。<code>tailwindcss</code> を peerDependencies から外せる</td></tr>
@@ -539,7 +539,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="3"><span>refs で根拠のブロックへリンク</span><i class="v v3">v0.3</i></li>
     <li data-v="6"><span>claims による数値照合（データと食い違えば警告）</span><i class="v v6">v0.6</i></li></ul></div>
    <div class="blk" data-v="1"><h4>markdown <i class="v v1">v0.1</i></h4><p>自由記述の文章。生のHTMLは無効。</p><ul>
-    <li data-v="1"><span>見出し・リスト・強調・リンク・表（remark-gfm）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
+    <li data-v="1"><span>見出し・リスト・強調・リンク・表（GFM）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
     <li data-v="9"><span>リンク先URLの許可リスト</span><i class="v v9">v0.9</i></li></ul></div>
    <div class="blk" data-v="1"><h4>custom <i class="v v1">v0.1</i></h4><p><code>{ type: "custom", name, props }</code> の形で書く。登録時に渡したZodスキーマで props を検証する。</p><ul>
     <li data-v="1"><span>defineBlock で登録。受け取る値は BlockComponentProps（13章）で固定</span><i class="v v1">v0.1</i></li>
@@ -865,7 +865,7 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
      <thead><tr><th>種別</th><th>パッケージ</th></tr></thead>
      <tbody>
       <tr><td>peerDependencies</td><td><code>react</code> <code>react-dom</code>（^18.3 || ^19）、<code>zod</code>（^4。利用者の Zod スキーマを受け取るので、Zod が2重に入らないよう両パッケージで peer にする）</td></tr>
-      <tr><td>dependencies</td><td><code>recharts</code> <code>@tanstack/react-table</code> <code>@tanstack/react-virtual</code> <code>react-markdown</code> <code>remark-gfm</code>（ESM 専用で配布）</td></tr>
+      <tr><td>dependencies</td><td><code>recharts</code> <code>@tanstack/react-virtual</code> <code>react-markdown</code> <code>mdast-util-gfm</code> <code>micromark-extension-gfm</code>（ESM 専用で配布）</td></tr>
       <tr><td>devのみ</td><td><code>tailwindcss</code> <code>tsdown</code> <code>@playwright/test</code> <code>@changesets/cli</code></td></tr>
      </tbody>
     </table></div>

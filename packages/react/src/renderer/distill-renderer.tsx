@@ -61,6 +61,8 @@ import {
   type VersionedReporter,
 } from "./diagnostics.ts";
 import type { ChartAdapter } from "../blocks/chart/adapter.ts";
+import { needsRecharts } from "../blocks/chart/needs-recharts.ts";
+import { RechartsHold } from "../blocks/chart/recharts-hold.tsx";
 import {
   adapterIdentity,
   ChartAdaptersContext,
@@ -664,6 +666,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         tier,
         adapters: chartAdapters,
       }) + (pagePreview ? "|preview" : "");
+    const { filters } = state;
+    const holdForRecharts = useMemo(
+      () => doc !== undefined && needsRecharts(doc.root, mode, filters, chartAdapters),
+      [doc, mode, filters, chartAdapters],
+    );
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const retryBlockLabel = messages.retryBlock;
@@ -675,6 +682,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const body =
       ctx && doc ? (
         <>
+          {holdForRecharts && <RechartsHold key={generationKey} />}
           <SlidesControllerContext.Provider value={slides}>
             <PagePreview enabled={pagePreview}>
               <RendererBody />

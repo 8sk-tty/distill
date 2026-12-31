@@ -6,11 +6,19 @@
 //     `data-distill-errors` are REMOVED (absent = not ready);
 //   - ready: `data-distill-errors="<n>"` is set first, then `data-distill-ready="true"`, then `onReady`.
 // Automation waits for `[data-distill-ready="true"]` and reads `data-distill-errors`.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
 import { ATTR } from "../internal/contracts.ts";
-import { BlockBinding, type ChildTree, ReadinessCore } from "./controller.ts";
+import { BlockBinding, type ChildTree, type Hold, ReadinessCore } from "./controller.ts";
 
 const ReadinessContext = createContext<ReadinessCore | null>(null);
 
@@ -91,15 +99,87 @@ export function ReadinessProvider({
 const NOOP = () => {};
 
 /**
- * Keeps the current generation from becoming ready while `held` (e.g. until the slides are planned:
- * the blocks mounted then are what `ready` waits for).
+ * Keeps the current generation from becoming ready while `held` (e.g. until a cell of a `repeat` knows whether it is
+ * on screen: the blocks it mounts then are what `ready` waits for). Components that take turns use `useSharedHold`.
  */
 export function useReadinessHold(key: string, held: boolean): void {
   const core = useContext(ReadinessContext);
   useEffect(() => {
     if (!core || !held) return;
-    return core.hold(key);
+    return core.hold(key).release;
   }, [core, key, held]);
+}
+
+/** Whether something is still held back, told by whoever knows it at the time. */
+export interface SharedHold {
+  set(held: boolean): void;
+}
+
+/**
+ * One hold on `onReady` that components taking turns can set: it is not let go and taken again between them, which
+ * would count a hold that timed out twice. The component that calls this lets it go when it leaves.
+ */
+export function useSharedHold(key: string): SharedHold {
+  const core = useContext(ReadinessContext);
+  const taken = useRef<Hold | null>(null);
+  useEffect(
+    () => () => {
+      taken.current?.release();
+      taken.current = null;
+    },
+    [core, key],
+  );
+  return useMemo(
+    () => ({
+      set(held) {
+        if (held) taken.current ??= core?.hold(key) ?? null;
+        else {
+          taken.current?.release();
+          taken.current = null;
+        }
+      },
+    }),
+    [core, key],
+  );
+}
+
+/**
+ * A hold on something that can fail (`Hold.fail`): `onAlone` runs when no block shows the failure. Leaving "failed"
+ * for "waiting" is another attempt.
+ */
+export function useFailableHold(
+  key: string,
+  status: "waiting" | "failed" | "done",
+  onAlone: () => void,
+): void {
+  const core = useContext(ReadinessContext);
+  const hold = useRef<Hold | null>(null);
+  const latest = useRef(onAlone);
+  const held = status !== "done";
+  const failed = status === "failed";
+  useEffect(() => {
+    latest.current = onAlone;
+  });
+  useEffect(() => {
+    if (!core || !held) return;
+    const own = core.hold(key);
+    hold.current = own;
+    return () => {
+      hold.current = null;
+      own.release();
+    };
+  }, [core, key, held]);
+  useEffect(() => {
+    if (failed) return hold.current?.fail(() => latest.current());
+  }, [core, key, failed]);
+}
+
+/** While `active`, this component reports by itself what the hold `key` waits for (`ReadinessCore.standIn`). */
+export function useStandIn(key: string, waiting: boolean, active = true): void {
+  const core = useContext(ReadinessContext);
+  useEffect(() => {
+    if (core && active) return core.standIn(key, waiting);
+  }, [core, key, waiting, active]);
 }
 
 /**

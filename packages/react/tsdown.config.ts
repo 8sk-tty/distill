@@ -10,7 +10,10 @@ export default defineConfig({
   // replaces it; `scripts/check-dist.mjs`, run by `pnpm build`, checks that it stays).
   define: { "process.env.NODE_ENV": "process.env.NODE_ENV" },
   dts: true,
-  clean: false,
+  // The entry reads other files of the build with `import()`: fixed names, and none left over from an earlier build
+  // (`files: ["dist"]` would publish it). `styles.css` is another script's output and stays.
+  hash: false,
+  clean: ["dist/*.js", "dist/*.d.ts"],
   // ADR 0003 / design ch.13: only the react package is a client module.
   banner: { js: '"use client";' },
 });

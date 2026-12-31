@@ -113,14 +113,19 @@ export interface SeriesPlan {
 export const axisOf = (s: Pick<ConfiguredSeries, "field" | "axis">): AxisId =>
   s.axis === "secondary" ? "secondary" : "primary";
 
-/** The format a series' values are written with: the series' own, else its column's. */
-export function seriesFormatOf(
+/**
+ * The format the values of a series' field are written with: the series' own, else its column's. Of a field or a
+ * column that is there twice, the first one counts.
+ */
+export function seriesFormats(
   cp: Pick<ChartProps, "series">,
   columns: readonly Column[],
-  field: string,
-): Format | undefined {
-  const s = cp.series.find((x) => x.field === field);
-  return s?.format ?? columns.find((c) => c.key === field)?.format;
+): (field: string) => Format | undefined {
+  const own = new Map<string, Format | undefined>();
+  for (const s of cp.series) if (!own.has(s.field)) own.set(s.field, s.format);
+  const column = new Map<string, Format | undefined>();
+  for (const c of columns) if (!column.has(c.key)) column.set(c.key, c.format);
+  return (field) => own.get(field) ?? column.get(field);
 }
 
 export const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
@@ -169,6 +174,7 @@ export function planSeries(input: {
   });
 
   const axes: SeriesPlan["axes"] = {};
+  const formatOf = seriesFormats(cp, columns);
   for (const id of ["primary", "secondary"] as const) {
     const first = series.find((s) => s.axis === id && !s.hidden);
     if (first === undefined) continue;
@@ -178,7 +184,7 @@ export function planSeries(input: {
       label: options?.label,
       min: options?.min,
       max: options?.max,
-      format: options?.format ?? seriesFormatOf(cp, columns, first.field),
+      format: options?.format ?? formatOf(first.field),
     };
   }
   return { kind, series, axes, lineStackGroups: [...lineGroups.values()] };
@@ -295,6 +301,24 @@ export function planMarks(input: {
 
   const annotations: AnnotationPlan[] = [];
   const unmatched: number[] = [];
+  /** Per waterfall field: its steps, and the largest running total up to each row. Read once, not per annotation. */
+  const waterfalls = new Map<
+    string,
+    { steps: ReturnType<typeof waterfallSteps>; reach: number[] }
+  >();
+  const waterfallOf = (field: string) => {
+    let found = waterfalls.get(field);
+    if (found === undefined) {
+      const steps = waterfallSteps(
+        rows.map((r) => toFiniteNumber(r[field]) ?? null),
+        totals,
+      );
+      let max = 0;
+      found = { steps, reach: steps.map((s) => (max = Math.max(max, Math.abs(s?.end ?? 0)))) };
+      waterfalls.set(field, found);
+    }
+    return found;
+  };
   cp.annotations.forEach((a, index) => {
     if (rows.length === 0) return; // nothing to match against: not drawn, not reported
     const atX = (r: ChartRow) => sameX(r[X_KEY], a.x);
@@ -335,13 +359,12 @@ export function planMarks(input: {
       }
     }
     if (cp.chartType === "waterfall") {
-      const values = rows.map((r) => toFiniteNumber(r[target.field]) ?? null);
-      const steps = waterfallSteps(values, totals);
+      const { steps, reach } = waterfallOf(target.field);
       const at = rows.indexOf(row);
       const step = steps[at];
       if (step !== undefined) y = Math.max(step.start, step.end);
       // Only the running totals up to this bar made its value: a later one must not widen the tolerance.
-      scale = Math.max(...steps.slice(0, at + 1).map((s) => Math.abs(s?.end ?? 0)));
+      scale = reach[at] ?? 0;
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];

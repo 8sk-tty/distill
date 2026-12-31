@@ -179,6 +179,15 @@ describe("decideChartView (what the block shows and settles with)", () => {
       });
     }
   });
+  test("without the drawing code, only what would be a chart becomes the note", () => {
+    const view = (rows: { a: number }[], more = {}) =>
+      decideChartView({ chartType: "bar", data: inline(rows), drawingNotLoaded: true, ...more })
+        .view;
+    expect(view([{ a: 1 }])).toBe("not-loaded");
+    expect(view([])).toBe("empty");
+    expect(view([{ a: 1 }], { allHidden: true })).toBe("all-hidden");
+    expect(view([{ a: 1 }], { tooManyPoints: true })).toBe("too-many-points");
+  });
   test("undefined data / loading → loading, no settle", () => {
     expect(decideChartView({ chartType: "bar", data: undefined })).toEqual({
       view: "loading",

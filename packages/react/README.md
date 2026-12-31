@@ -62,7 +62,7 @@ export function Report({ document }: { document: unknown }) {
 | `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、`repeat` の複製ごとの並び順と隠した系列（`repeat`。v0.6）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知。`DistillErrorEvent.kind` の値は後の版で増えうるので、`kind` で分岐する `switch` には既定の枝を置く |
-| `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
+| `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000。グラフとスライドの部品を読み込む時間も含む |
 | `scrollElement` | `HTMLElement \| null` | 省略可 | 狭い画面の仮想化テーブルが使う、ホスト側のスクロール要素。`null` は「まだ付いていない」（最大 1 秒待つ）。渡さなければブロック内でスクロールする |
 | `className` | `string` | 省略可 | ルート要素にだけ付く |
 | `palette` | `"default" \| "colorblind" \| "grayscale" \| string[]` | 省略可 | v0.3。チャートの系列の色。プリセット名（`colorblind` / `grayscale` は v0.7）か、`#rgb` / `#rrggbb` の 1〜12 色。正しくなければ `palette_invalid` を出して無視する。文書の `theme.palette` が使えるときは文書が優先する（[テーマ](#テーマ)） |
@@ -619,6 +619,10 @@ export const Report = ({ document }: { document: unknown }) => (
 - **例外**: `component` か `supportsOption` が投げると、そのブロックは代替表示になる。`component` の例外は `onError`（`kind: "render"`）と診断 `chart_adapter_error` を出し、`supportsOption` の例外は `onError`（`kind: "render"`）を出す。`supports` が投げると、その chartType は false とみなし（次のアダプターか `rechartsAdapter` が描く）、文書がその種類を使っていれば診断 `chart_adapter_error` を文書・アダプター・chartType ごとに 1 回出す。`chartAdapters` の、オブジェクトでない要素は無視する
 - **大きさと印刷**: 固定の大きさを仮定せず `width` / `height` で描く。`animate` が false（印刷・動きの抑制・repeat の複製）なら動かさない。印刷は SVG で描くことを前提にしている
 - `<pattern>` などの id を作るときは `blockId` を含めて一意にする
+- **組み込みのグラフの読み込み**: `rechartsAdapter` が描く部分（Recharts を含む）は、組み込みで描くグラフが文書にあるときだけ、最初の描画の直後に別のファイルとして読み込む。`onReady` は読み込みも待つ。全部の種類を自分のアダプターで描くアプリでは読まない。`rechartsAdapter` を `{ ...rechartsAdapter, supports }` のように包んでも同じに扱う
+  - 自分の部品の中で `rechartsAdapter.component` を描く場合は、その部品が画面に出てから読み始める。閉じた区画や選んでいないタブの中にしかなければ、`onReady` の後の Ctrl+P でも、読み込まれていない旨の文になることがある
+  - 自分の部品の中で描く場合、読み込みの前に Ctrl+P を押すと、読み込まれていない旨の文を描いた時点で `onReady` が 1 回呼ばれることがある。印刷を閉じた後に読み込みが終わると、グラフを描いて（失敗なら代替表示と `onError` を出して）、`onReady` をもう一度呼ぶ
+  - `DistillRenderer` の外で `rechartsAdapter.component` を直接描く場合は、読み込めなくても例外は投げず、`onSettled("error")` を呼んで何も描かない
 
 ## データ: `initialData` と `url`
 
@@ -938,6 +942,9 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
       ```
 
     - `h3 { color: … }` や `table { border: … }` のように要素を直接指定した規則は、Distill の見出しや表にも当たる。Distill が指定していない値はレイヤーに入れても残るので、`h3:where(:not(.ds-root *)) { … }` のように Distill の中を外す（`:where()` で包まないと優先度が上がり、アプリの見出しに付けたクラスの指定に勝ってしまう）
+27. **スライドの部品の読み込み**: スライドのページ割りは、`mode="slides"` で最初に描いた直後に読み込む（ほかの `mode` では読まない）。読み込めないと、自動で 1 回読み直し、それでもだめならスライドの場所を代替表示にする。このとき `onError`（`kind: "render"`、`blockId` は文書の根のブロックの `id`）で知らせ、`onReady` はエラー 1 件として進む。次に読み直すのは、文書か `mode` を変えたときと、印刷ボタンで印刷したとき。読み込む前に Ctrl+P を押すと、スライドの代わりに「読み込まれていません」の文を印刷する
+28. **グラフの部品の読み込み**: 組み込みのグラフを描く部品も後から読み込む（[組み込みのグラフの読み込み](#チャートのアダプター)）。読み込めないと、自動で 1 回読み直し、それでもだめなら組み込みのグラフを代替表示にし、`onError`（`kind: "render"`）と診断 `chart_adapter_error` で知らせる。次に読み直すのは、グラフが新しく画面に出たとき、`onReady` をもう一度待ち始めるとき（文書・`mode`・`chartAdapters`・`pagePreview`、フィルター・並べ替え・タブ・凡例・区画の開閉などの表示の状態、画面の幅の区分のどれかが変わったときと、Ctrl+P の印刷を閉じたとき）、印刷ボタンで印刷したとき。`onReady` より前に Ctrl+P を押すと、グラフの代わりに「読み込まれていません」の文を印刷することがある
+29. **新しい版を配信した後の古いページ**: 開いたままのページが、配信元から消えた古いファイルを読もうとすると、読み直しても直らない（グラフやスライドが代替表示になる）。ページの再読み込みで直る。避けるには、古い版のファイルをしばらく配信元に残す
 
 ## 互換性の約束
 

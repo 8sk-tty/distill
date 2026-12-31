@@ -55,10 +55,11 @@ import {
   kindOf,
   planMarks,
   planSeries,
-  seriesFormatOf,
+  seriesFormats,
 } from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
+import { rechartsPart } from "./recharts-lazy.ts";
 import { createOperableMarks, OperableMarksContext } from "./operable-marks.ts";
 import { TraceInput } from "./trace-input.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
@@ -85,6 +86,7 @@ import {
   withLineStacks,
 } from "./logic.ts";
 import { useReplica } from "../../renderer/replica.tsx";
+import { useLazyPartState } from "../../lazy/use-lazy-part.ts";
 
 /**
  * `prefers-reduced-motion: reduce`. `undefined` until it has been read in an effect (SSR-safe:
@@ -282,6 +284,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const allHidden = isPie
     ? pie.slices.length > 0 && drawnSlices.length === 0
     : isAllHidden(fields, hidden);
+  const snapshot = internals?.dataPurpose === "snapshot";
+  const drawing = useLazyPartState(rechartsPart);
   const decision = decideChartView({
     chartType: cp.chartType,
     supported: adapter !== undefined,
@@ -290,6 +294,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     // with no slice made over the limit, "no slice" says nothing about the rows
     nothingToDraw: (isPie && !tooManyPoints && pie.slices.length === 0) || noStage,
     tooManyPoints,
+    drawingNotLoaded:
+      snapshot && adapter?.component === rechartsAdapter.component && drawing.status !== "loaded",
   });
   const overPoints = decision.view === "too-many-points";
   useEffect(() => {
@@ -362,16 +368,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
     () => fieldOf(cp.x, columnOf(cp.x)?.label ?? cp.x, columnOf(cp.x)?.format),
     [stableFormat, fieldsKey],
   );
-  const resolvedSeries = useMemo(
-    () =>
-      cp.series.map((s, i) => {
-        // no value is written over the limit, so no format is looked up
-        const spec = tooManyPoints ? undefined : seriesFormatOf(cp, columns, s.field);
-        const label = seriesLabels[i] ?? s.field;
-        return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
-      }),
-    [stableFormat, fieldsKey, tooManyPoints],
-  );
+  const resolvedSeries = useMemo(() => {
+    // no value is written over the limit, so no format is looked up
+    const formatOf = tooManyPoints ? () => undefined : seriesFormats(cp, columns);
+    return cp.series.map((s, i) => {
+      const spec = formatOf(s.field);
+      const label = seriesLabels[i] ?? s.field;
+      return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
+    });
+  }, [stableFormat, fieldsKey, tooManyPoints]);
   const extra = useMemo(
     () =>
       Object.fromEntries(
@@ -517,7 +522,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
             ]
           : [];
   const screenTheme = themeInput && resolveRootTheme({ ...themeInput, target: "screen" });
-  const snapshot = internals?.dataPurpose === "snapshot";
   const printTheme = themeInput && resolveRootTheme({ ...themeInput, target: "print" });
   // Ctrl+P may print another palette, with more colours than the screen's (`printPalette`): prepare those too.
   const preparedCount = Math.max(colorCount, printTheme?.colorCount ?? 0);

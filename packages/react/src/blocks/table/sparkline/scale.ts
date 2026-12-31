@@ -1,4 +1,5 @@
 // The geometry of a table sparkline (m4.md §3.10): each row is scaled between its own values. Pure.
+import { extentOf } from "../../../extent.ts";
 import type { Column, Row } from "../../../types.ts";
 
 export const SPARKLINE_WIDTH = 96;
@@ -25,8 +26,7 @@ export interface LineShape {
 /** A missing value cuts the line; a value with no neighbour is a zero-length segment (a round cap shows it). */
 export function linePath(values: readonly (number | null)[]): LineShape {
   const present = values.filter((v): v is number => v !== null);
-  const min = Math.min(...present);
-  const max = Math.max(...present);
+  const { min, max } = extentOf(present);
   const step = values.length > 1 ? (SPARKLINE_WIDTH - 2 * PAD) / (values.length - 1) : 0;
   let d = "";
   let dot: LineShape["dot"] = null;
@@ -49,8 +49,9 @@ export function linePath(values: readonly (number | null)[]): LineShape {
 /** All bars of a row as one path (spike S10). The range includes 0; every value keeps at least 1px. */
 export function barPath(values: readonly (number | null)[]): string {
   const present = values.filter((v): v is number => v !== null);
-  const low = Math.min(0, ...present);
-  const high = Math.max(0, ...present);
+  const { min, max } = extentOf(present);
+  const low = Math.min(0, min);
+  const high = Math.max(0, max);
   const plot = SPARKLINE_HEIGHT - 2;
   // Every value is 0: a flat row at mid height.
   const y = (v: number) =>

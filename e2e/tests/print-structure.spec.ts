@@ -338,7 +338,7 @@ test("Ctrl+P: a ref table in a section that was never opened says its rows were 
   });
   const text = printedText(pages, false);
   expect(text).toContain(
-    squash("The rows of this table were not loaded. Use the print button to print all of them"),
+    squash("This content was not loaded. Use the print button to print all of it"),
   );
   expect(
     checkStructure(pages, { headings: HEADINGS["m3-collapse-report"], marginBox: false }),

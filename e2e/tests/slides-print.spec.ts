@@ -5,7 +5,7 @@ import { parsePdf, type PdfPage } from "../fixtures/pdf.ts";
 
 const SLIDE = "[data-distill-slide]";
 const READY = '[data-distill-ready="true"]';
-const NOT_LOADED = "この表の行は読み込まれていません";
+const NOT_LOADED = "内容が読み込まれていません";
 /** 1280×720 CSS px in PDF points. */
 const PAGE_POINTS = { width: 960, height: 540 };
 const PDF_OPTIONS = { preferCSSPageSize: true, printBackground: true } as const;

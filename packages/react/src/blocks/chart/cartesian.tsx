@@ -56,6 +56,7 @@ import {
   type TextAnchor,
 } from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
+import { belowOf } from "./stack-below.ts";
 import { markerRows } from "./point-markers.ts";
 import { chartTooltip } from "./tooltip.tsx";
 
@@ -155,8 +156,10 @@ export function CartesianPlot(p: CartesianPlotProps) {
   const { plan, marks, rows, tier, animate, themeColors } = p;
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
   // Each series is read with its own format (resolved by the Renderer), each axis with `axisFormat`.
+  const seriesOf = new Map<string, (typeof p.series)[number]>();
+  for (const s of p.series) if (!seriesOf.has(s.key)) seriesOf.set(s.key, s);
   const formatValue = (v: unknown, field: string) =>
-    p.series.find((s) => s.key === field)?.format(v as Row[string]) ?? String(v);
+    seriesOf.get(field)?.format(v as Row[string]) ?? String(v);
   const tick = { fill: themeColors.mutedFg.color, fontSize: 12 };
 
   const maxTicks = maxVisibleTicks(tier);
@@ -232,6 +235,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
     })),
     width: p.size.width,
   });
+  const below = belowOf(plan.series);
   const switched = switchedKey(plan.series);
   const seriesElements = plan.series.map((s) => {
     if (s.hidden) return null;
@@ -316,16 +320,6 @@ export function CartesianPlot(p: CartesianPlotProps) {
             )
         : undefined;
     const areaDot = markDot ?? loneDot;
-    // the series Recharts has stacked under this one, and their values in a row
-    const fieldsBelow =
-      s.stackId === undefined
-        ? []
-        : plan.series
-            .slice(0, plan.series.indexOf(s))
-            .filter((o) => !o.hidden && o.kind === s.kind && o.stackId === s.stackId)
-            .map((o) => o.field);
-    const below = (row: unknown): number[] =>
-      fieldsBelow.map((f) => Number((row as Record<string, unknown>)[f]) || 0);
     const labelProps = { series: s.index, useTexts, width: p.size.width, colors: themeColors };
     const labels =
       labelled &&
@@ -366,7 +360,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
                       <Rectangle {...(bar as ComponentProps<typeof Rectangle>)} />
                       {p.operable && (
                         <rect
-                          {...hitBox(bar, hitGrowth(Number(value), below(bar.payload)))}
+                          {...hitBox(bar, hitGrowth(Number(value), below(bar.payload!, s.index)))}
                           fill="transparent"
                         />
                       )}

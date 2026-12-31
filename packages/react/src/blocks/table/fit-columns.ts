@@ -5,6 +5,7 @@
 // wrap (A4) or are cut (slides), then text values are cut down to a minimum (slides), and last the total label
 // and group names in the first column of numbers or dates are cut. Widths are estimated from the formatted
 // values, without layout, so the server and the client agree.
+import { extentOf } from "../../extent.ts";
 import type { Column, Formatters, Row } from "../../types.ts";
 import {
   CELL_PADDING_PX,
@@ -112,7 +113,7 @@ export function wrapWidthsPx(
   // A no-break space does not wrap, so only the breaking ones split.
   return longestPx(columns, rows, strong, format, (text, column) =>
     column.type === "date" || column.type === "datetime"
-      ? Math.max(0, ...text.split(/[ \u2009]+/).map(textWidthPx))
+      ? extentOf(text.split(/[ \u2009]+/).map(textWidthPx)).max
       : 0,
   );
 }
@@ -122,7 +123,7 @@ export function wrapWidthsPx(
  * headings with subtotals (a heading without them spans the row).
  */
 export function leadWidthPx(texts: readonly string[]): number {
-  return Math.max(0, ...texts.map((text) => textWidthPx(text) * BOLD_SCALE));
+  return Math.max(0, extentOf(texts.map((text) => textWidthPx(text) * BOLD_SCALE)).max);
 }
 
 interface Layout {

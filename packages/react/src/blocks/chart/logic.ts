@@ -279,7 +279,7 @@ export function seriesLabel(
 export type ChartView =
   | { view: "chart"; settle: undefined }
   | { view: "loading"; settle: undefined }
-  /** A Ctrl+P snapshot taken before the rows arrived: a note stands for the figure. */
+  /** A Ctrl+P snapshot taken before the rows, or the code that draws them, arrived: a note stands for the figure. */
   | { view: "not-loaded"; settle: "success" }
   | { view: "empty"; settle: "empty" }
   /** Every series / slice is switched off in the legend: the figure is replaced by a message, the legend stays. */
@@ -303,6 +303,8 @@ export function decideChartView(input: {
   nothingToDraw?: boolean;
   /** Rows after filters x series is over `maxPointsPerChart`. */
   tooManyPoints?: boolean;
+  /** A print that cannot wait, before the code that draws this chart is read. */
+  drawingNotLoaded?: boolean;
 }): ChartView {
   const { chartType, data } = input;
   if (!(input.supported ?? rechartsSupports(chartType)))
@@ -320,6 +322,7 @@ export function decideChartView(input: {
   // Nothing is painted, so there is nothing to wait for.
   if (input.allHidden === true) return { view: "all-hidden", settle: "success" };
   if (input.tooManyPoints === true) return { view: "too-many-points", settle: "success" };
+  if (input.drawingNotLoaded === true) return { view: "not-loaded", settle: "success" };
   return { view: "chart", settle: undefined };
 }
 

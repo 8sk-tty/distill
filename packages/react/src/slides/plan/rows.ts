@@ -123,7 +123,9 @@ export function addFooters(
   width: number,
   x = 0,
 ) {
-  rows.at(-1)?.footers.push(...nodes.filter(hasNotes).map((node) => ({ node, x, width })));
+  const last = rows.at(-1);
+  if (last === undefined) return;
+  for (const node of nodes) if (hasNotes(node)) last.footers.push({ node, x, width });
 }
 
 export class Rows {
