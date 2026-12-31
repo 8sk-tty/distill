@@ -11,6 +11,7 @@ import {
   type ParsedDocument,
   type ParseResult,
 } from "@8sk-tty/distill-schema";
+import { CHART_DRAWING } from "../blocks/chart/recharts-lazy.ts";
 import { rechartsSupports } from "../blocks/chart/registry.ts";
 import { visibleNodes } from "../layout/index.ts";
 import type { EffectiveMode } from "../internal/contracts.ts";
@@ -260,12 +261,23 @@ function findByPath(node: BlockNode, path: string): BlockNode | undefined {
   return undefined;
 }
 
-/** One `ready_timeout` per timed-out block. Readiness keys are node paths (ids may repeat). */
+/**
+ * One `ready_timeout` per timed-out block. Readiness keys are node paths (ids may repeat), or the hold for the code
+ * that draws charts, which times out only when no chart on screen waits for it.
+ */
 export function timeoutDiagnostics(
   document: ParsedDocument,
   blockKeys: readonly string[],
 ): RendererDiagnostic[] {
   return blockKeys.map((key) => {
+    if (key === CHART_DRAWING)
+      return {
+        code: "ready_timeout",
+        severity: "error",
+        category: "semantic",
+        path: ["root"],
+        message: "the code that draws charts did not load in time",
+      };
     // A replica's key is below the repeat's path; the diagnostic names the repeat.
     const node = findByPath(document.root, withoutReplica(key));
     const id = node?.status === "ok" ? node.block.id : node?.id;

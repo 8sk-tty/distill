@@ -3,6 +3,7 @@ import { withoutScatter } from "./helpers/undrawn-scatter.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
+import { CHART_DRAWING } from "../src/blocks/chart/recharts-lazy.ts";
 import {
   analyzeCapabilities,
   createReporter,
@@ -453,11 +454,17 @@ describe("ready_timeout diagnostics", () => {
   test("one per timed-out block path, mapped back to the block id", () =>
     withoutScatter(() => {
       const doc = loadReservedChart().document;
-      const out = timeoutDiagnostics(doc, ["root.children[0]", "root.children[1]", "gone"]);
+      const out = timeoutDiagnostics(doc, [
+        "root.children[0]",
+        "root.children[1]",
+        "gone",
+        CHART_DRAWING,
+      ]);
       expect(out.map((d) => [d.code, d.blockId, d.path])).toEqual([
         ["ready_timeout", "pie", ["root", "children", 0]],
         ["ready_timeout", "after", ["root", "children", 1]],
         ["ready_timeout", undefined, ["gone"]],
+        ["ready_timeout", undefined, ["root"]],
       ]);
       for (const d of out) expect(d.severity).toBe("error");
     }));

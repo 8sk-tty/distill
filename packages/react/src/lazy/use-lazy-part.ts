@@ -9,7 +9,7 @@ export function useLazyPartState<T>(part: LazyPart<T>): LazyPartState<T> {
   return useSyncExternalStore(part.subscribe, part.getState, part.getServerState);
 }
 
-const WAITING = { status: "loading", attempt: 0, recovered: 0 } as const;
+const WAITING = { status: "loading", attempt: 0 } as const;
 
 /** A part as one component sees it: subscribing asks for it, and a failure of an earlier attempt is not shown. */
 function viewOf<T>(part: LazyPart<T>) {

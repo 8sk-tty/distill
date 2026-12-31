@@ -27,6 +27,11 @@ export function deriveFromProps(state: BoundaryState, resetKey: unknown): Bounda
   return { ...INITIAL_BOUNDARY, resetKey };
 }
 
+/** Gives a failed subtree another chance under the same key. */
+export function retried(state: BoundaryState): BoundaryState {
+  return state.failed ? { ...INITIAL_BOUNDARY, resetKey: state.resetKey } : state;
+}
+
 /**
  * The `{kind:"render"}` event goes out once per (document version, node path). One guard lives
  * at renderer level and is shared by the screen tree and the print copy, so a boundary that

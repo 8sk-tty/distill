@@ -11,6 +11,7 @@ import {
   deriveFromError,
   deriveFromProps,
   INITIAL_BOUNDARY,
+  retried,
 } from "../src/renderer/boundary-state.ts";
 import { dataPurpose } from "../src/renderer/data-purpose.ts";
 import { createReporter } from "../src/renderer/diagnostics.ts";
@@ -619,6 +620,12 @@ describe("block error boundary pure state", () => {
     const failed = { ...deriveFromError(new Error("x")), resetKey: 1 };
     expect(deriveFromProps(failed, 1)).toBe(failed);
     expect(deriveFromProps(failed, 2)).toEqual({ ...INITIAL_BOUNDARY, resetKey: 2 });
+  });
+  test("a retry clears the failure and keeps the key; without a failure it changes nothing", () => {
+    const failed = { ...deriveFromError(new Error("x")), resetKey: 1 };
+    expect(retried(failed)).toEqual({ ...INITIAL_BOUNDARY, resetKey: 1 });
+    const fine = { ...INITIAL_BOUNDARY, resetKey: 1 };
+    expect(retried(fine)).toBe(fine);
   });
   test("the render event is claimed once per (document version, node path), at renderer level", () => {
     const g = createRenderEventGuard();

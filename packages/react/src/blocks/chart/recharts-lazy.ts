@@ -2,6 +2,9 @@
 // more than a third of the package, and a document without charts never needs it.
 import { createLazyPart } from "../../lazy/lazy-part.ts";
 
+/** The hold of `RechartsHold`. Not a node path, so it is no block's key. */
+export const CHART_DRAWING = "chart-drawing";
+
 export const rechartsPart = createLazyPart("chart drawing", async () => {
   const { RechartsChart } = await import("./recharts-chart.tsx");
   return RechartsChart;

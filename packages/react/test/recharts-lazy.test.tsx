@@ -1,10 +1,16 @@
 // The built-in chart before Recharts is read and when it cannot be read (docs/design/v1/m10-rc7.md 2). Everywhere else
 // it is read before the tests start (`helpers/load-charts.ts`).
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { act, StrictMode, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { rechartsPart } from "../src/blocks/chart/recharts-lazy.ts";
-import { type ChartAdapterProps, DistillRenderer, rechartsAdapter } from "../src/index.ts";
+import {
+  type ChartAdapter,
+  type ChartAdapterProps,
+  type DistillErrorEvent,
+  DistillRenderer,
+  rechartsAdapter,
+} from "../src/index.ts";
 import { createLazyPart } from "../src/lazy/lazy-part.ts";
 import { installFakeDom, type FakeDom } from "./fake-dom.ts";
 
@@ -24,8 +30,15 @@ afterAll(() => {
 let reads: { answer(): void; refuse(): void }[] = [];
 const roots: Root[] = [];
 const Drawn = () => <svg data-drawn="" />;
+/** As the real chart does in a document: tells its block that it is drawn. */
+function DrawnAndSettled({ onSettled }: ChartAdapterProps) {
+  useEffect(() => onSettled("success"), [onSettled]);
+  return <Drawn />;
+}
+let chartComponent: (props: ChartAdapterProps) => ReactNode;
 beforeEach(() => {
   reads = [];
+  chartComponent = Drawn;
   Object.assign(
     rechartsPart,
     createLazyPart(
@@ -33,7 +46,7 @@ beforeEach(() => {
       () =>
         new Promise((resolve, reject) => {
           reads.push({
-            answer: () => resolve(Drawn as never),
+            answer: () => resolve(chartComponent as never),
             refuse: () => reject(new Error("404")),
           });
         }),
@@ -54,6 +67,7 @@ function mount(node: ReactNode) {
   return {
     render,
     drawn: () => element.find((el) => el.hasAttribute("data-drawn")).length,
+    failed: () => element.find((el) => el.getAttribute("data-distill-status") === "error").length,
   };
 }
 const answer = (n: number) => act(async () => reads[n]!.answer());
@@ -134,7 +148,7 @@ const closed = {
   type: "section",
   title: "S",
   props: { collapsible: true, defaultOpen: false },
-  children: [chart],
+  children: [{ ...chart, id: "c0" }],
 };
 
 describe("onReady", () => {
@@ -165,5 +179,133 @@ describe("onReady", () => {
     await settle();
     expect(reads).toHaveLength(0);
     expect(ready).toEqual([0]);
+  });
+});
+
+describe("a failure or a late read in a document", () => {
+  type Told = { code: string; blockId?: string | undefined; path: string };
+  function renderer(
+    children: unknown[],
+    props: { readyTimeout?: number; chartAdapters?: ChartAdapter[] } = {},
+  ) {
+    chartComponent = DrawnAndSettled;
+    const ready: number[] = [];
+    const told: Told[] = [];
+    const onError = (event: DistillErrorEvent) => {
+      if (event.kind === "render") told.push({ code: "render", blockId: event.blockId, path: "" });
+      if (event.kind !== "diagnostics") return;
+      for (const d of event.diagnostics)
+        told.push({ code: d.code, blockId: d.blockId, path: d.path.join(".") });
+    };
+    const node = (list: unknown[]) => (
+      <DistillRenderer
+        document={documentOf(list)}
+        onReady={({ errors }) => ready.push(errors)}
+        onError={onError}
+        {...props}
+      />
+    );
+    const view = mount(node(children));
+    return { ready, told, view, show: (list: unknown[]) => view.render(node(list)) };
+  }
+  const codes = (told: Told[]) => told.map((t) => `${t.code} ${t.blockId ?? t.path}`).sort();
+  const second = { ...chart, id: "c2" };
+  const text = { id: "m", type: "markdown", props: { content: "t" } };
+
+  test("each chart on screen shows its fallback, and is the error", async () => {
+    const { ready, told, view } = renderer([chart, second, closed, text]);
+    await failAttempt();
+    await settle();
+    expect([view.drawn(), view.failed()]).toEqual([0, 2]);
+    expect(codes(told)).toEqual([
+      "chart_adapter_error c1",
+      "chart_adapter_error c2",
+      "render c1",
+      "render c2",
+    ]);
+    expect(ready).toEqual([2]);
+  });
+
+  test("with every chart in a closed section, the document tells it once and counts one error", async () => {
+    const { ready, told } = renderer([closed, text]);
+    await failAttempt();
+    await settle();
+    expect(codes(told)).toEqual(["chart_adapter_error root"]);
+    expect(ready).toEqual([1]);
+  });
+
+  test("the automatic second read leaves no trace when it succeeds", async () => {
+    const { ready, told, view } = renderer([chart]);
+    await act(async () => reads[0]!.refuse());
+    await settle();
+    expect(ready).toEqual([]);
+    await answer(1);
+    await settle();
+    expect([view.drawn(), told, ready]).toEqual([1, [], [0]]);
+  });
+
+  test("a later success redraws every chart that failed", async () => {
+    const { ready, told, view, show } = renderer([chart, second]);
+    await failAttempt();
+    await settle();
+    expect([view.failed(), ready]).toEqual([2, [2]]);
+    const before = told.length;
+    show([chart, second, text]); // another document: another wait, which asks again
+    expect(reads).toHaveLength(3);
+    await answer(2);
+    await settle();
+    expect([view.drawn(), view.failed()]).toEqual([2, 0]);
+    expect(told).toHaveLength(before);
+    expect(ready).toEqual([2, 0]);
+  });
+
+  test("a success brought by a chart elsewhere on the page redraws the ones that failed here", async () => {
+    const { view } = renderer([chart]);
+    await failAttempt();
+    await settle();
+    mount(alone(() => {}));
+    await answer(2);
+    expect([view.drawn(), view.failed()]).toEqual([1, 0]);
+  });
+
+  test("a chart that failed for its own data stays as it is after a later success", async () => {
+    const throwing: ChartAdapter = {
+      ...rechartsAdapter,
+      name: "host",
+      component: () => {
+        throw new Error("host");
+      },
+    };
+    const { told, view } = renderer([chart], { chartAdapters: [throwing] });
+    await settle();
+    const before = codes(told);
+    expect(view.failed()).toBe(1);
+    mount(alone(() => {}));
+    await answer(reads.length - 1);
+    await settle();
+    expect([view.failed(), codes(told)]).toEqual([1, before]);
+  });
+
+  test("a late read times out each chart that waits for it, and draws them when it comes", async () => {
+    const { ready, told, view } = renderer([chart, second], { readyTimeout: 30 });
+    await settle();
+    await settle();
+    expect(codes(told)).toEqual(["ready_timeout c1", "ready_timeout c2"]);
+    expect(ready).toEqual([2]);
+    await answer(0);
+    await settle();
+    expect(view.drawn()).toBe(2);
+    expect(ready).toEqual([2]);
+  });
+
+  test("a late read with every chart in a closed section times out once, at the document", async () => {
+    const { ready, told } = renderer([closed], { readyTimeout: 30 });
+    await settle();
+    await settle();
+    expect(codes(told)).toEqual(["ready_timeout root"]);
+    expect(ready).toEqual([1]);
+    await failAttempt();
+    await settle();
+    expect(codes(told)).toEqual(["ready_timeout root"]);
   });
 });

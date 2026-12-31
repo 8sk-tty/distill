@@ -17,7 +17,8 @@ import { ChartAdaptersContext, useChartSupports } from "../blocks/chart/registry
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
-import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
+import { CHART_DRAWING } from "../blocks/chart/recharts-lazy.ts";
+import { normalizeTimeout, useReadinessHold, useStandIn } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { useUrlCuts } from "../data/index.tsx";
 import { mergedCuts, noticesByBlock, parsedCuts } from "../renderer/dataset-notices.ts";
@@ -463,7 +464,10 @@ export function SlidesDeck(): ReactNode {
     [inputs, cut],
   );
 
-  useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
+  const planning = !ready || stored?.inputs !== inputs;
+  useReadinessHold("slides:plan", planning);
+  // The charts are measured for the plan: when they are late, it is the plan that times out.
+  useStandIn(CHART_DRAWING, true, planning);
 
   // A stale plan stays mounted while its replacement is made (a table refetching after a sort, a
   // failing resolver). After an edit was saved, or a filter hid or showed blocks, it is drawn over

@@ -10,7 +10,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
 import { ATTR } from "../internal/contracts.ts";
-import { BlockBinding, type ChildTree, ReadinessCore } from "./controller.ts";
+import { BlockBinding, type ChildTree, type Hold, ReadinessCore } from "./controller.ts";
 
 const ReadinessContext = createContext<ReadinessCore | null>(null);
 
@@ -98,8 +98,47 @@ export function useReadinessHold(key: string, held: boolean): void {
   const core = useContext(ReadinessContext);
   useEffect(() => {
     if (!core || !held) return;
-    return core.hold(key);
+    return core.hold(key).release;
   }, [core, key, held]);
+}
+
+/**
+ * A hold on something that can fail (`Hold.fail`): `onAlone` runs when no block shows the failure. Leaving "failed"
+ * for "waiting" is another attempt.
+ */
+export function useFailableHold(
+  key: string,
+  status: "waiting" | "failed" | "done",
+  onAlone: () => void,
+): void {
+  const core = useContext(ReadinessContext);
+  const hold = useRef<Hold | null>(null);
+  const latest = useRef(onAlone);
+  const held = status !== "done";
+  const failed = status === "failed";
+  useEffect(() => {
+    latest.current = onAlone;
+  });
+  useEffect(() => {
+    if (!core || !held) return;
+    const own = core.hold(key);
+    hold.current = own;
+    return () => {
+      hold.current = null;
+      own.release();
+    };
+  }, [core, key, held]);
+  useEffect(() => {
+    if (failed) return hold.current?.fail(() => latest.current());
+  }, [core, key, failed]);
+}
+
+/** While `active`, this component reports by itself what the hold `key` waits for (`ReadinessCore.standIn`). */
+export function useStandIn(key: string, waiting: boolean, active = true): void {
+  const core = useContext(ReadinessContext);
+  useEffect(() => {
+    if (core && active) return core.standIn(key, waiting);
+  }, [core, key, waiting, active]);
 }
 
 /**

@@ -35,6 +35,12 @@
  * - A tree that is a child replaces its keys through `onErrorKeysChange` once its generation is
  *   finished: a block that recovers is dropped. A failed or timed-out block stays in them until
  *   it settles again without an error or unregisters.
+ * - Holds (`hold`): a registration that stands for no block but for something the blocks need (the slides' plan, the
+ *   code that draws charts). The blocks that wait for the same thing report it themselves, so the hold counts only
+ *   when there are none (`standIn`): when the timer fires while one waits, the hold falls silent, neither pending nor
+ *   an error. A hold that failed (`fail`) is not timed out: it has its last word once nothing else is pending, after
+ *   the commit's effects have run, since the blocks it failed for show their fallbacks only in the commits that
+ *   follow. Silent when a block stands in, one error and the callback otherwise.
  * - Nothing here is module-level state: the screen root and each print copy own a core. The print
  *   pipeline's copy does not join, so the root never sees it.
  */
@@ -130,6 +136,8 @@ interface Entry {
   status: SettleStatus | undefined;
   /** Failed or timed out, and not settled without an error since (new inputs do not clear it). */
   failed: boolean;
+  /** Set while a hold has failed: reports the failure when no block does. */
+  alone: (() => void) | undefined;
 }
 
 type Phase = "waiting" | "painting" | "done";
@@ -147,6 +155,10 @@ interface Generation {
   errorIds: Map<number, string>;
   /** Registrations (id -> key) that were still pending when the timer fired (or later, once expired). */
   timedOut: Map<number, string>;
+  /** Holds (ids) whose timeout or failure the blocks report. */
+  silent: Set<number>;
+  /** The failed holds' last word is already scheduled. */
+  lastWord: boolean;
   /** The count `finish` reported; a child that changes later does not alter a finished generation. */
   result: number;
   /** The timer has fired: anything still pending is timed out immediately. */
@@ -164,6 +176,16 @@ export interface Registration extends SettleHandle {
   readonly handle: SettleHandle;
   /** Declares the inputs of the latest commit. Changed inputs bump the epoch and reset the status. */
   update(inputs: readonly unknown[]): void;
+}
+
+/** A pending registration that stands for no block. */
+export interface Hold {
+  release(): void;
+  /**
+   * What it waits for cannot be had. `alone` runs, and one error counts, unless a block reports it. The returned
+   * function takes the failure back (another attempt is running): the hold is pending again.
+   */
+  fail(alone: () => void): () => void;
 }
 
 /** A readiness tree inside this one, as its parent sees it. */
@@ -184,6 +206,8 @@ export class ReadinessCore implements ReadinessController {
   private readonly env: ReadinessEnv;
   private readonly entries = new Map<number, Entry>();
   private nextId = 1;
+  /** Per hold key, the blocks that wait for the same thing (`waiting`) or show that it failed. */
+  private readonly standIns = new Map<string, Set<{ readonly waiting: boolean }>>();
   /** Child trees; `errorKeys` is undefined while the child is not ready. */
   private readonly children = new Set<{ errorKeys: ReadonlySet<string> | undefined }>();
   private gen: Generation | null = null;
@@ -205,6 +229,7 @@ export class ReadinessCore implements ReadinessController {
       epoch: 0,
       status: undefined,
       failed: false,
+      alone: undefined,
     };
     this.entries.set(entry.id, entry);
     this.interruptPaint(); // a new pending block delays ready
@@ -242,10 +267,34 @@ export class ReadinessCore implements ReadinessController {
     };
   }
 
-  /** A pending registration that stands for no block: not ready until the returned release is called. */
-  hold(key: string): () => void {
+  /** Not ready until it is released, or until it failed and everything else is settled. */
+  hold(key: string): Hold {
     const registration = this.register(key);
-    return () => registration.unregister();
+    const entry = this.entries.get(registration.id)!;
+    return {
+      release: () => registration.unregister(),
+      fail: (alone) => {
+        entry.alone = alone;
+        this.evaluate();
+        return () => {
+          if (entry.alone === alone) entry.alone = undefined;
+        };
+      },
+    };
+  }
+
+  /**
+   * A block that reports by itself what the hold `key` waits for: `waiting` while it can still time out, false once it
+   * shows the failure. Returns how to take it back.
+   */
+  standIn(key: string, waiting: boolean): () => void {
+    const standIn = { waiting };
+    const all = this.standIns.get(key) ?? new Set();
+    this.standIns.set(key, all.add(standIn));
+    return () => {
+      all.delete(standIn);
+      if (all.size === 0 && this.standIns.get(key) === all) this.standIns.delete(key);
+    };
   }
 
   /** A child tree joins, not ready yet. */
@@ -312,6 +361,8 @@ export class ReadinessCore implements ReadinessController {
       cancelPaint: undefined,
       errorIds: new Map(),
       timedOut: new Map(),
+      silent: new Set(),
+      lastWord: false,
       result: 0,
       expired: false,
     };
@@ -352,7 +403,7 @@ export class ReadinessCore implements ReadinessController {
   }
 
   private isPending(gen: Generation, e: Entry): boolean {
-    return e.status === undefined && !gen.timedOut.has(e.id);
+    return e.status === undefined && !gen.timedOut.has(e.id) && !gen.silent.has(e.id);
   }
 
   private pendingEntries(gen: Generation): Entry[] {
@@ -378,10 +429,37 @@ export class ReadinessCore implements ReadinessController {
   private evaluate(): void {
     const gen = this.gen;
     if (gen === null || !this.active || gen.phase !== "waiting") return;
-    if (this.pendingEntries(gen).length > 0 || this.childPending()) return;
+    if (this.childPending()) return;
+    const pending = this.pendingEntries(gen);
+    if (pending.length > 0) {
+      if (pending.every((e) => e.alone !== undefined)) this.scheduleLastWord(gen);
+      return;
+    }
     gen.phase = "painting";
     const cancel = this.env.afterPaint(() => this.onPainted(gen));
     if (gen.phase === "painting") gen.cancelPaint = cancel;
+  }
+
+  /** Only failed holds are pending: they are counted or fall silent, unless this commit's effects add something. */
+  private scheduleLastWord(gen: Generation): void {
+    if (gen.lastWord) return;
+    gen.lastWord = true;
+    this.env.defer(() => {
+      gen.lastWord = false;
+      if (this.gen !== gen || gen.phase !== "waiting" || !this.active || this.childPending())
+        return;
+      const pending = this.pendingEntries(gen);
+      if (!pending.every((e) => e.alone !== undefined)) return;
+      for (const e of pending) {
+        if (this.standIns.has(e.key)) {
+          gen.silent.add(e.id);
+          continue;
+        }
+        e.alone!();
+        this.settle(e, e.epoch, "error");
+      }
+      this.evaluate();
+    });
   }
 
   /** A block appeared or changed while the gate was open: the gate result no longer counts. */
@@ -431,9 +509,17 @@ export class ReadinessCore implements ReadinessController {
     });
   }
 
-  /** Every registration still pending counts as one error; `onTimeout` gets their keys. */
+  /**
+   * Every registration still pending counts as one error; `onTimeout` gets their keys. Not a hold that failed, nor one
+   * that a waiting block reports.
+   */
   private expirePending(gen: Generation): void {
-    const pending = this.pendingEntries(gen);
+    const pending = this.pendingEntries(gen).filter((e) => {
+      if (e.alone !== undefined) return false;
+      if (![...(this.standIns.get(e.key) ?? [])].some((s) => s.waiting)) return true;
+      gen.silent.add(e.id);
+      return false;
+    });
     if (pending.length === 0) return;
     for (const e of pending) {
       gen.timedOut.set(e.id, e.key);

@@ -5,8 +5,6 @@
 export type LazyPartState<T> = {
   /** Counts the attempts, from 1. An attempt is one read and, when that fails, one more. 0 = never asked for. */
   readonly attempt: number;
-  /** How often an attempt succeeded after another had failed: 0 or 1, since a loaded part stays loaded. */
-  readonly recovered: number;
 } & (
   | { readonly status: "idle" | "loading" }
   | { readonly status: "loaded"; readonly part: T }
@@ -32,7 +30,7 @@ export interface LazyPart<T> {
 }
 
 export function createLazyPart<T>(name: string, read: () => Promise<T>): LazyPart<T> {
-  const initial = { status: "idle", attempt: 0, recovered: 0 } as const;
+  const initial = { status: "idle", attempt: 0 } as const;
   let state = initial as LazyPartState<T>;
   const listeners = new Set<() => void>();
   const change = (next: LazyPartState<T>) => {
@@ -43,19 +41,18 @@ export function createLazyPart<T>(name: string, read: () => Promise<T>): LazyPar
     load() {
       if (state.status === "loading" || state.status === "loaded") return state.attempt;
       const attempt = state.attempt + 1;
-      change({ status: "loading", attempt, recovered: 0 });
+      change({ status: "loading", attempt });
       // `async`: a `read` that throws at once is a failure like any other
       const once = async () => read();
       void once()
         .catch(once)
         .then(
-          (part) => change({ status: "loaded", part, attempt, recovered: attempt > 1 ? 1 : 0 }),
+          (part) => change({ status: "loaded", part, attempt }),
           (cause: unknown) =>
             change({
               status: "failed",
               error: new PartLoadError(`distill could not load its ${name}`, { cause }),
               attempt,
-              recovered: 0,
             }),
         );
       return attempt;

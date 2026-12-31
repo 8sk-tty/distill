@@ -38,6 +38,8 @@ import { useRenderContext } from "./context.ts";
 import { useReplica } from "./replica.tsx";
 import { emptyText, hasRows } from "../ui/empty-text.ts";
 import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
+import { RetryOnceLoaded } from "../blocks/chart/recharts-hold.tsx";
+import { PartLoadError } from "../lazy/lazy-part.ts";
 import { useChartFrame, useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
@@ -107,8 +109,9 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
         if (internals.claimRenderEvent(internals.documentVersion, chart.claim))
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
-      fallback={
+      fallback={(error, retry) => (
         <FailedBlockContext.Provider value={toldToSlots(node.block, replica)}>
+          {error instanceof PartLoadError && <RetryOnceLoaded retry={retry} />}
           <BreakTarget path={node.path} blockId={node.block.id}>
             <SettlingFallback
               settleKey={node.path}
@@ -119,7 +122,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
             />
           </BreakTarget>
         </FailedBlockContext.Provider>
-      }
+      )}
     >
       <CheckedFrame node={node} width={width} />
     </BlockBoundary>

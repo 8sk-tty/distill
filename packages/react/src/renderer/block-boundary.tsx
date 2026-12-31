@@ -3,6 +3,7 @@ import {
   deriveFromError,
   deriveFromProps,
   INITIAL_BOUNDARY,
+  retried,
   type BoundaryState,
 } from "./boundary-state.ts";
 
@@ -11,8 +12,11 @@ interface Props {
   resetKey: unknown;
   /** Called from `componentDidCatch`. Deduplication is the renderer's job (one guard for both trees). */
   onCatch(error: unknown): void;
-  /** Shown instead of the block after it threw (a `render-error` Fallback). */
-  fallback: ReactNode;
+  /**
+   * Shown instead of the block after it threw (a `render-error` Fallback). As a function it is told what was thrown,
+   * and how to try the block again (the same function until then).
+   */
+  fallback: ReactNode | ((error: unknown, retry: () => void) => ReactNode);
   children: ReactNode;
 }
 
@@ -38,7 +42,11 @@ export class BlockBoundary extends Component<Props, BoundaryState> {
     this.props.onCatch(error);
   }
 
+  private readonly retry = (): void => this.setState(retried);
+
   override render(): ReactNode {
-    return this.state.failed ? this.props.fallback : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    const { fallback } = this.props;
+    return typeof fallback === "function" ? fallback(this.state.error, this.retry) : fallback;
   }
 }

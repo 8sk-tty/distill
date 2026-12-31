@@ -88,12 +88,12 @@ function setup(timeout: number | (() => number) = 10_000) {
 describe("ready = every block settled, then fonts, then two frames", () => {
   test("a hold keeps ready back; releasing it waits for a block registered in the same step", () => {
     const { core, fake, ready } = setup();
-    const release = core.hold("plan");
+    const plan = core.hold("plan");
     core.start("k1");
     fake.paint();
     expect(ready).toEqual([]);
     const block = core.register("a");
-    release();
+    plan.release();
     fake.flush();
     fake.paint();
     expect(ready).toEqual([]);
@@ -1183,5 +1183,115 @@ describe("a child tree (the page preview's copy) joins the root", () => {
     joined.update([]);
     paintAll();
     expect(ready).toEqual([]);
+  });
+});
+
+describe("a hold for something that blocks wait for as well", () => {
+  test("times out as one error when no block waits for it", () => {
+    const { core, fake, ready, timeouts } = setup();
+    core.hold("code");
+    core.start("k1");
+    fake.advance(10_000);
+    fake.paint();
+    expect(timeouts).toEqual([["code"]]);
+    expect(ready).toEqual([{ errors: 1 }]);
+  });
+
+  test("falls silent at the timeout when blocks wait for it: they are the errors", () => {
+    const { core, fake, ready, timeouts } = setup();
+    core.hold("code");
+    for (const key of ["a", "b"]) {
+      core.register(key);
+      core.standIn("code", true);
+    }
+    core.start("k1");
+    fake.advance(10_000);
+    fake.paint();
+    expect(timeouts).toEqual([["a", "b"]]);
+    expect(ready).toEqual([{ errors: 2 }]);
+  });
+
+  test("a block that waits for something else, or no longer waits, does not silence it", () => {
+    const { core, fake, timeouts } = setup();
+    core.hold("code");
+    core.standIn("other", true);
+    core.standIn("code", false);
+    core.standIn("code", true)();
+    core.start("k1");
+    fake.advance(10_000);
+    expect(timeouts).toEqual([["code"]]);
+  });
+
+  test("a failure that no block shows is one error, told once and not as a timeout", () => {
+    const { core, fake, ready, timeouts } = setup();
+    let told = 0;
+    const code = core.hold("code");
+    core.start("k1");
+    code.fail(() => told++);
+    fake.flush();
+    fake.paint();
+    fake.advance(10_000);
+    expect([told, ready, timeouts]).toEqual([1, [{ errors: 1 }], []]);
+  });
+
+  test("a failure that a block shows is that block's error alone", () => {
+    const { core, fake, ready } = setup();
+    let told = 0;
+    const code = core.hold("code");
+    const chart = core.register("a");
+    core.start("k1");
+    code.fail(() => told++);
+    // React shows the fallback in a later commit: the chart leaves, then its fallback registers
+    chart.unregister();
+    core.register("a").settle("error");
+    core.standIn("code", false);
+    fake.flush();
+    fake.paint();
+    expect([told, ready]).toEqual([0, [{ errors: 1 }]]);
+  });
+
+  test("a failure waits for the other pending registrations before it is told", () => {
+    const { core, fake, ready } = setup();
+    let told = 0;
+    const plan = core.hold("plan");
+    core.hold("code").fail(() => told++);
+    core.start("k1");
+    fake.flush();
+    expect(told).toBe(0);
+    plan.release();
+    core.register("a"); // the slides are planned: their blocks appear
+    fake.flush();
+    expect(told).toBe(0);
+    fake.advance(10_000);
+    fake.flush();
+    fake.paint();
+    expect([told, ready]).toEqual([1, [{ errors: 2 }]]);
+  });
+
+  test("another attempt makes it pending again, and its success leaves no error", () => {
+    const { core, fake, ready } = setup();
+    let told = 0;
+    const code = core.hold("code");
+    core.start("k1");
+    const again = code.fail(() => told++);
+    again();
+    fake.flush();
+    fake.paint();
+    expect([told, ready]).toEqual([0, []]);
+    code.release();
+    fake.paint();
+    expect(ready).toEqual([{ errors: 0 }]);
+  });
+
+  test("a failure after its timeout is not counted a second time", () => {
+    const { core, fake, ready } = setup();
+    let told = 0;
+    const code = core.hold("code");
+    core.start("k1");
+    fake.advance(10_000);
+    code.fail(() => told++);
+    fake.flush();
+    fake.paint();
+    expect([told, ready]).toEqual([0, [{ errors: 1 }]]);
   });
 });

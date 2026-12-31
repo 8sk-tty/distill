@@ -27,7 +27,7 @@ describe("createLazyPart", () => {
     expect(part.getState().status).toBe("loading");
     reads[0]!.ok();
     await settle();
-    expect(part.getState()).toMatchObject({ status: "loaded", part: "part", recovered: 0 });
+    expect(part.getState()).toMatchObject({ status: "loaded", part: "part" });
     expect(calls).toBe(2);
   });
 
@@ -71,7 +71,7 @@ describe("createLazyPart", () => {
     expect(reads.length).toBe(2);
   });
 
-  test("a success of the automatic second read is no recovery: nothing had failed for a reader", async () => {
+  test("a success of the automatic second read shows no failure to a reader", async () => {
     const { part, reads } = manual();
     part.load();
     await settle();
@@ -79,7 +79,7 @@ describe("createLazyPart", () => {
     await settle();
     reads[1]!.ok();
     await settle();
-    expect(part.getState()).toMatchObject({ status: "loaded", attempt: 1, recovered: 0 });
+    expect(part.getState()).toMatchObject({ status: "loaded", attempt: 1 });
   });
 
   test("asking after a failure starts another attempt without the old failure", async () => {
@@ -90,14 +90,14 @@ describe("createLazyPart", () => {
       reads[i]!.fail();
     }
     await settle();
-    expect(part.getState()).toMatchObject({ status: "failed", recovered: 0 });
+    expect(part.getState()).toMatchObject({ status: "failed" });
     expect(part.load()).toBe(2);
-    expect(part.getState()).toMatchObject({ status: "loading", attempt: 2, recovered: 0 });
+    expect(part.getState()).toMatchObject({ status: "loading", attempt: 2 });
     expect("error" in part.getState()).toBe(false);
     await settle();
     reads[2]!.ok();
     await settle();
-    expect(part.getState()).toMatchObject({ status: "loaded", attempt: 2, recovered: 1 });
+    expect(part.getState()).toMatchObject({ status: "loaded", attempt: 2 });
   });
 
   test("a read that throws at once is a failed read", async () => {
@@ -115,6 +115,6 @@ describe("createLazyPart", () => {
     await settle();
     reads[0]!.ok();
     await settle();
-    expect(part.getServerState()).toMatchObject({ status: "idle", attempt: 0, recovered: 0 });
+    expect(part.getServerState()).toMatchObject({ status: "idle", attempt: 0 });
   });
 });

@@ -3,7 +3,8 @@
 import { useContext, useEffect } from "react";
 import { ThrowsToBlockContext, useLazyPart } from "../../lazy/use-lazy-part.ts";
 import type { ChartAdapter, ChartAdapterProps } from "./adapter.ts";
-import { rechartsPart } from "./recharts-lazy.ts";
+import { useStandIn } from "../../ready/index.tsx";
+import { CHART_DRAWING, rechartsPart } from "./recharts-lazy.ts";
 import { rechartsSupports } from "./registry.ts";
 
 function LazyRechartsChart(props: ChartAdapterProps) {
@@ -11,6 +12,8 @@ function LazyRechartsChart(props: ChartAdapterProps) {
   const inBlock = useContext(ThrowsToBlockContext);
   const { onSettled } = props;
   const failed = state.status === "failed";
+  // This chart's own block is pending until it is drawn, so it is what times out.
+  useStandIn(CHART_DRAWING, true, state.status !== "loaded" && !failed);
   // Outside a chart block nothing would catch a throw before the host's app does.
   useEffect(() => {
     if (failed && !inBlock) onSettled("error");
