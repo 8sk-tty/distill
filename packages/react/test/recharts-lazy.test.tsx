@@ -312,6 +312,26 @@ describe("a failure or a late read in a document", () => {
   });
 });
 
+describe("after a failure, a new wait for `onReady` starts another attempt", () => {
+  const document = documentOf([chart, closed]);
+  const state = { switch: {}, sort: {} };
+  const report = { document, state, mode: "report" as const };
+
+  test.each([
+    ["the same props", {}, 2],
+    ["the state of the display", { state: { ...state, hiddenSeries: { c1: ["b"] } } }, 3],
+    ["`pagePreview`", { pagePreview: true }, 3],
+  ])("%s", async (_name, change, expected) => {
+    chartComponent = DrawnAndSettled;
+    const view = mount(<DistillRenderer {...report} />);
+    await failAttempt();
+    await settle();
+    view.render(<DistillRenderer {...report} {...change} />);
+    await settle();
+    expect(reads).toHaveLength(expected);
+  });
+});
+
 describe("Ctrl+P before Recharts is read", () => {
   const NOT_LOADED = getMessages("en").chartPrintNotLoaded;
   const browserPrint = async (event: "beforeprint" | "afterprint") => {
@@ -350,13 +370,14 @@ describe("Ctrl+P before Recharts is read", () => {
     await browserPrint("afterprint");
   });
 
-  test("after a failure the print asks for nothing", async () => {
+  test("after a failure the print asks for nothing; closing it starts another attempt", async () => {
     const view = open();
     await failAttempt();
     await browserPrint("beforeprint");
     expect(reads).toHaveLength(2);
     expect(view.count(NOT_LOADED)).toBe(1); // the chart in the closed section; the other shows its fallback
     await browserPrint("afterprint");
+    expect(reads).toHaveLength(3);
   });
 
   test("a host's component around the built-in chart prints the note too, while Recharts is read and after a failure", async () => {

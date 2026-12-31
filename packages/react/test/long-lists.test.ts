@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { extentOf } from "../src/extent.ts";
 import { sparklinePath } from "../src/blocks/kpi-grid/logic.ts";
 import { seriesFormats } from "../src/blocks/chart/plan.ts";
-import { linePath } from "../src/blocks/table/sparkline/scale.ts";
+import { funnelDrawing } from "../src/blocks/chart/adapters/funnel.tsx";
+import type { ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
+import { leadWidthPx, wrapWidthsPx } from "../src/blocks/table/fit-columns.ts";
+import { barPath, linePath } from "../src/blocks/table/sparkline/scale.ts";
 
 const LONG = Array.from({ length: 1_000_000 }, (_, i) => i % 1000);
 
@@ -20,7 +23,35 @@ describe("extentOf", () => {
 
 test("the small lines of a table and of a KPI take a list of any length", () => {
   expect(linePath(LONG).dot).not.toBeNull();
+  expect(barPath(LONG)).toStartWith("M");
   expect(sparklinePath(LONG)).toStartWith("M");
+});
+
+test("a funnel takes a list of stages of any length", () => {
+  const field = (key: string) => ({ key, label: key, format: String });
+  const props = {
+    rows: Array.from({ length: 1_000_000 }, (_, i) => ({ name: `s${i}`, value: i })),
+    x: field("name"),
+    series: [{ ...field("value"), color: "red", style: {} }],
+    extra: {},
+    width: 600,
+    themeColors: {},
+  } as unknown as ChartAdapterProps;
+  expect(funnelDrawing(props).groups).toBe(1);
+});
+
+test("the column widths of a printed table take texts of any number and length", () => {
+  const names = Array.from({ length: 1_000_000 }, () => "a");
+  expect(leadWidthPx(names)).toBe(leadWidthPx(["a"]));
+  expect(leadWidthPx([])).toBe(0);
+  const widthOf = (text: string) =>
+    wrapWidthsPx(
+      [{ key: "d", type: "date" }] as unknown as Parameters<typeof wrapWidthsPx>[0],
+      [{ d: text }] as unknown as Parameters<typeof wrapWidthsPx>[1],
+      [],
+      { cell: String } as unknown as Parameters<typeof wrapWidthsPx>[3],
+    );
+  expect(widthOf(names.join(" "))).toEqual(widthOf("a"));
 });
 
 test("the format of a series: its own, else its column's; of two with one name the first", () => {

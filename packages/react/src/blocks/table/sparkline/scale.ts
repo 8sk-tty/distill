@@ -49,8 +49,9 @@ export function linePath(values: readonly (number | null)[]): LineShape {
 /** All bars of a row as one path (spike S10). The range includes 0; every value keeps at least 1px. */
 export function barPath(values: readonly (number | null)[]): string {
   const present = values.filter((v): v is number => v !== null);
-  const low = Math.min(0, ...present);
-  const high = Math.max(0, ...present);
+  const { min, max } = extentOf(present);
+  const low = Math.min(0, min);
+  const high = Math.max(0, max);
   const plot = SPARKLINE_HEIGHT - 2;
   // Every value is 0: a flat row at mid height.
   const y = (v: number) =>

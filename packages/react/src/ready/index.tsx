@@ -99,8 +99,8 @@ export function ReadinessProvider({
 const NOOP = () => {};
 
 /**
- * Keeps the current generation from becoming ready while `held` (e.g. until the slides are planned:
- * the blocks mounted then are what `ready` waits for).
+ * Keeps the current generation from becoming ready while `held` (e.g. until a cell of a `repeat` knows whether it is
+ * on screen: the blocks it mounts then are what `ready` waits for). Components that take turns use `useSharedHold`.
  */
 export function useReadinessHold(key: string, held: boolean): void {
   const core = useContext(ReadinessContext);

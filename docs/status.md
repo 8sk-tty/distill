@@ -32,7 +32,7 @@
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
 - **peerDependencies**: `react`、`react-dom`、`react-is`、`zod`（^4）。
-- **技術スタック**: Zod 4、Recharts 3、TanStack Table / Virtual、react-markdown と mdast-util-gfm・micromark-extension-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
+- **技術スタック**: Zod 4、Recharts 3、TanStack Virtual、react-markdown と mdast-util-gfm・micromark-extension-gfm、tsdown、pnpm workspaces、`bun test`、Playwright、Changesets。
 - **UI部品**: 自前で作る。shadcn は見た目の見本と CSS 変数名の参考にするだけで、コードは取り込まない。shadcn の変数を読むのは `theme="shadcn"` を指定したときだけ。
 - **フェーズ**:
   - v0.1: 形を固定する（switch とスマホ対応の基本を含む）
