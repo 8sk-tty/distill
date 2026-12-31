@@ -47,6 +47,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # 利用者のアプリが最初に読み込む量の上限と、後から読む部品（Recharts、スライドの計画など）が混ざっていないこと
+      - run: node scripts/check-initial-load.mjs
       # registry/public/r は生成物をコミットする。作り直して差分や未追跡のファイルが出たら失敗する
       - name: registry JSON is up to date
         run: |
