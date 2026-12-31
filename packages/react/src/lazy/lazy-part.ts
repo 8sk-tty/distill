@@ -37,7 +37,7 @@ export function createLazyPart<T>(name: string, read: () => Promise<T>): LazyPar
   const listeners = new Set<() => void>();
   const change = (next: LazyPartState<T>) => {
     state = next;
-    for (const listener of [...listeners]) listener();
+    for (const listener of listeners) listener();
   };
   return {
     load() {
