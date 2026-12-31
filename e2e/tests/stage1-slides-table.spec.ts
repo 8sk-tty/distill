@@ -141,7 +141,7 @@ test("Ctrl+P before a slide table's rows arrive prints the not-loaded notice", a
   await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
   // the deck is not planned until every table's rows are in
   await expect(page.locator('[data-distill-slides="0"]')).toBeVisible();
-  const notice = page.getByText("The rows of this table were not loaded");
+  const notice = page.getByText("This content was not loaded");
   await expect(notice).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   await expect(notice.first()).toBeAttached();

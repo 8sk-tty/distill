@@ -110,7 +110,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     imageLoadFailed: "画像を読み込めませんでした",
     imageBlocked: "この画像は表示を許可されていません",
     loadMore: "さらに読み込む",
-    printNotLoaded: "この表の行は読み込まれていません。全件は印刷ボタンから印刷してください",
+    printNotLoaded: "内容が読み込まれていません。全体は印刷ボタンから印刷してください",
     chartPrintNotLoaded: "このグラフは読み込まれていません。印刷ボタンから印刷してください",
     rowsOmittedUnknown: "ほかにも省略された行があります",
     edit: "編集",
@@ -274,8 +274,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     imageLoadFailed: "The image could not be loaded",
     imageBlocked: "This image is not allowed to be shown",
     loadMore: "Load more",
-    printNotLoaded:
-      "The rows of this table were not loaded. Use the print button to print all of them",
+    printNotLoaded: "This content was not loaded. Use the print button to print all of it",
     chartPrintNotLoaded: "This chart was not loaded. Use the print button to print it",
     rowsOmittedUnknown: "Other rows are omitted",
     edit: "Edit",

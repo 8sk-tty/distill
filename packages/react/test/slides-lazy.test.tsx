@@ -286,6 +286,15 @@ describe("a failure", () => {
     }
   });
 
+  test("with Recharts still being read, onReady does not wait for it", async () => {
+    const view = open({ document: documentOf([chart]) });
+    expect(chartReads).toHaveLength(1);
+    await failAttempt(reads);
+    await settle();
+    expect(view.ready).toEqual([1]);
+    expect(view.told).toEqual(["render root"]);
+  });
+
   test("another document tries again, a filter does not", async () => {
     const filters = [{ id: "f", type: "search", bindings: [] }];
     const document = documentOf([text("m")], { filters });

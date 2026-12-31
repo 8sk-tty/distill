@@ -54,6 +54,18 @@ describe("waterfall annotations sit on the bar's top, and the bounds are checked
   test("a max below the bar top drops the mark, though the increment is under it", () => {
     expect(note("New", { primary: { max: 1200 } })).toEqual([]);
   });
+  test("on a late bar of more rows than a call takes as arguments", () => {
+    const many = Array.from({ length: 1_000_000 }, (_, i) => ({ x: `r${i}`, change: 1 }));
+    const planned = marks(
+      {
+        chartType: "waterfall",
+        series: [{ field: "change" }],
+        annotations: [{ x: "r999999", series: "change", text: "t" }],
+      },
+      many,
+    );
+    expect(planned.annotations.map((a) => a.y)).toEqual([1_000_000]);
+  });
 });
 
 describe("waterfallPlacement: what is written above a bar, and how far an annotation is lifted", () => {

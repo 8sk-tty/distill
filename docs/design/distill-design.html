@@ -539,7 +539,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="3"><span>refs で根拠のブロックへリンク</span><i class="v v3">v0.3</i></li>
     <li data-v="6"><span>claims による数値照合（データと食い違えば警告）</span><i class="v v6">v0.6</i></li></ul></div>
    <div class="blk" data-v="1"><h4>markdown <i class="v v1">v0.1</i></h4><p>自由記述の文章。生のHTMLは無効。</p><ul>
-    <li data-v="1"><span>見出し・リスト・強調・リンク・表（remark-gfm）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
+    <li data-v="1"><span>見出し・リスト・強調・リンク・表（GFM）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
     <li data-v="9"><span>リンク先URLの許可リスト</span><i class="v v9">v0.9</i></li></ul></div>
    <div class="blk" data-v="1"><h4>custom <i class="v v1">v0.1</i></h4><p><code>{ type: "custom", name, props }</code> の形で書く。登録時に渡したZodスキーマで props を検証する。</p><ul>
     <li data-v="1"><span>defineBlock で登録。受け取る値は BlockComponentProps（13章）で固定</span><i class="v v1">v0.1</i></li>
@@ -865,7 +865,7 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
      <thead><tr><th>種別</th><th>パッケージ</th></tr></thead>
      <tbody>
       <tr><td>peerDependencies</td><td><code>react</code> <code>react-dom</code>（^18.3 || ^19）、<code>zod</code>（^4。利用者の Zod スキーマを受け取るので、Zod が2重に入らないよう両パッケージで peer にする）</td></tr>
-      <tr><td>dependencies</td><td><code>recharts</code> <code>@tanstack/react-table</code> <code>@tanstack/react-virtual</code> <code>react-markdown</code> <code>remark-gfm</code>（ESM 専用で配布）</td></tr>
+      <tr><td>dependencies</td><td><code>recharts</code> <code>@tanstack/react-table</code> <code>@tanstack/react-virtual</code> <code>react-markdown</code> <code>mdast-util-gfm</code> <code>micromark-extension-gfm</code>（ESM 専用で配布）</td></tr>
       <tr><td>devのみ</td><td><code>tailwindcss</code> <code>tsdown</code> <code>@playwright/test</code> <code>@changesets/cli</code></td></tr>
      </tbody>
     </table></div>

@@ -4,6 +4,7 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
 import type { BlockDiagnosticInput } from "../diagnostic-path.ts";
+import { extentOf } from "../../extent.ts";
 import { waterfallSteps } from "./derived.ts";
 import {
   stackDataKey,
@@ -347,7 +348,7 @@ export function planMarks(input: {
       const step = steps[at];
       if (step !== undefined) y = Math.max(step.start, step.end);
       // Only the running totals up to this bar made its value: a later one must not widen the tolerance.
-      scale = Math.max(...steps.slice(0, at + 1).map((s) => Math.abs(s?.end ?? 0)));
+      scale = extentOf(steps.slice(0, at + 1).map((s) => Math.abs(s?.end ?? 0))).max;
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];

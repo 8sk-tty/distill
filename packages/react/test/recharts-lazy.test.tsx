@@ -359,6 +359,24 @@ describe("Ctrl+P before Recharts is read", () => {
     await browserPrint("afterprint");
   });
 
+  test("a host's component around the built-in chart prints the note too, while Recharts is read and after a failure", async () => {
+    const wrapped: ChartAdapter = {
+      ...rechartsAdapter,
+      name: "host",
+      component: (props) => <Component {...props} />,
+    };
+    const view = open([wrapped]);
+    await browserPrint("beforeprint");
+    expect([view.count(NOT_LOADED), reads.length]).toEqual([2, 1]);
+    await browserPrint("afterprint");
+    expect(view.count(NOT_LOADED)).toBe(0);
+    await failAttempt();
+    await browserPrint("beforeprint");
+    // the chart in the closed section; the other shows its fallback
+    expect([view.count(NOT_LOADED), view.failed(), reads.length]).toEqual([1, 1, 2]);
+    await browserPrint("afterprint");
+  });
+
   test("a host's own chart is printed as it is", async () => {
     const own: ChartAdapter = { ...rechartsAdapter, name: "host", component: DrawnAndSettled };
     const view = open([own]);

@@ -5,20 +5,23 @@ import { useLazyPart, useLazyPartState } from "../../lazy/use-lazy-part.ts";
 import { useFailableHold, useStandIn } from "../../ready/index.tsx";
 import { useRenderContext } from "../../renderer/context.ts";
 import { useInternals } from "../../renderer/internals.ts";
+import { deckPart } from "../../slides/deck-lazy.ts";
 import { CHART_DRAWING, rechartsPart } from "./recharts-lazy.ts";
 
 /**
  * Mounted once per readiness wait (`key` = its generation key), so that each wait registers its own hold in the commit
  * that starts it, and tries again after a failure. A Ctrl+P snapshot is a wait of its own, but cannot use what it would
- * ask for.
+ * ask for. Slides whose deck could not be read draw no chart, so nothing waits for Recharts until a later attempt.
  */
 export function RechartsHold() {
   const { claimRenderEvent, documentVersion, dataPurpose } = useInternals();
   const { status } = useLazyPart(rechartsPart, dataPurpose !== "snapshot");
-  const { emit } = useRenderContext();
+  const deck = useLazyPartState(deckPart);
+  const { emit, mode } = useRenderContext();
+  const unused = mode === "slides" && deck.status === "failed";
   useFailableHold(
     CHART_DRAWING,
-    status === "loaded" ? "done" : status === "failed" ? "failed" : "waiting",
+    status === "loaded" || unused ? "done" : status === "failed" ? "failed" : "waiting",
     () => {
       if (!claimRenderEvent(documentVersion, CHART_DRAWING)) return;
       emit({
