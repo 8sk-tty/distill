@@ -55,7 +55,7 @@ import {
   kindOf,
   planMarks,
   planSeries,
-  seriesFormatOf,
+  seriesFormats,
 } from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
@@ -362,16 +362,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
     () => fieldOf(cp.x, columnOf(cp.x)?.label ?? cp.x, columnOf(cp.x)?.format),
     [stableFormat, fieldsKey],
   );
-  const resolvedSeries = useMemo(
-    () =>
-      cp.series.map((s, i) => {
-        // no value is written over the limit, so no format is looked up
-        const spec = tooManyPoints ? undefined : seriesFormatOf(cp, columns, s.field);
-        const label = seriesLabels[i] ?? s.field;
-        return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
-      }),
-    [stableFormat, fieldsKey, tooManyPoints],
-  );
+  const resolvedSeries = useMemo(() => {
+    // no value is written over the limit, so no format is looked up
+    const formatOf = tooManyPoints ? () => undefined : seriesFormats(cp, columns);
+    return cp.series.map((s, i) => {
+      const spec = formatOf(s.field);
+      const label = seriesLabels[i] ?? s.field;
+      return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
+    });
+  }, [stableFormat, fieldsKey, tooManyPoints]);
   const extra = useMemo(
     () =>
       Object.fromEntries(

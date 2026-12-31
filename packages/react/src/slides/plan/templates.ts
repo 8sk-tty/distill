@@ -169,7 +169,7 @@ function twoColumn(
         return { row, y };
       });
       if (end > limit || rows.some((r, i) => i > 0 && r.breakBefore)) break;
-      right.push(...placed);
+      for (const place of placed) right.push(place);
       used = end;
     }
     return { right, used, next };
@@ -222,7 +222,8 @@ function twoColumn(
       tail,
       CONTENT_WIDTH_PX,
     );
-  for (const { row, y } of right) pager.drafts[0]!.items.push(...itemsOf(row, ctx, y));
+  for (const { row, y } of right)
+    for (const item of itemsOf(row, ctx, y)) pager.drafts[0]!.items.push(item);
   const first = pager.drafts[0]!;
   first.used = Math.max(first.used, used);
   first.rows = 2;

@@ -1,6 +1,7 @@
 // Reads the drawn print tree into the units of `paginate`. The break rules come from the browser's own view of
 // the styles: the computed values (utility classes) and the `break-*` declarations of the `@media print`
 // rules, which do not compute on screen. So a rule added to the print stylesheet is honoured here too.
+import { extentOf } from "../extent.ts";
 import type { Unit } from "./paginate.ts";
 
 /** A unit and the elements to push down when it starts a page. */
@@ -144,7 +145,7 @@ function rows(groups: Piece[][], pageHeight: number): Piece[] {
   let row: { cells: Piece[][]; top: number; bottom: number } | undefined;
   const flush = () => {
     if (!row) return;
-    if (row.cells.length === 1) out.push(...row.cells[0]!);
+    if (row.cells.length === 1) for (const piece of row.cells[0]!) out.push(piece);
     else {
       // Only what starts a cell speaks for the row: a source line further down must not glue the row to what is above.
       const firsts = row.cells.map((cell) => cell[0]!);
@@ -162,8 +163,8 @@ function rows(groups: Piece[][], pageHeight: number): Piece[] {
   };
   for (const group of groups) {
     if (group.length === 0) continue;
-    const top = Math.min(...group.map((p) => p.top));
-    const bottom = Math.max(...group.map((p) => p.bottom));
+    const top = extentOf(group.map((p) => p.top)).min;
+    const bottom = extentOf(group.map((p) => p.bottom)).max;
     if (row && top < row.bottom - 1) {
       row.cells.push(group);
       // A centred or bottom-aligned cell can come first and start below the next one.

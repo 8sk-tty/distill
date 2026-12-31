@@ -18,6 +18,7 @@ import {
 } from "react";
 import type { ChartAdapterProps } from "./adapter.ts";
 import { OperableMarksContext } from "./operable-marks.ts";
+import type { Below } from "./stack-below.ts";
 
 interface MarkContextValue {
   props: ChartAdapterProps;
@@ -142,18 +143,10 @@ export type Growth = "up" | "down" | "none";
 
 /**
  * Which way the box of a thin bar may grow: away from the baseline, and never over a segment stacked before it.
- * `before` are the values of those segments, which Recharts adds up in order. (Segments stacked after it are drawn
- * over its box.) There are no horizontal bars.
+ * `below` is what those segments come to. (Segments stacked after it are drawn over its box.) There are no horizontal
+ * bars.
  */
-export function hitGrowth(value: number, before: readonly number[]): Growth {
-  let sum = 0;
-  let low = 0;
-  let high = 0;
-  for (const earlier of before) {
-    sum += earlier;
-    low = Math.min(low, sum);
-    high = Math.max(high, sum);
-  }
+export function hitGrowth(value: number, { sum, low, high }: Below): Growth {
   const up = sum + Math.max(0, value) >= high;
   const down = sum + Math.min(0, value) <= low;
   if (value < 0) return down ? "down" : up ? "up" : "none";

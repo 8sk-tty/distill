@@ -8,7 +8,7 @@ import {
   domainOf,
   isOneSided,
   planSeries,
-  seriesFormatOf,
+  seriesFormats,
   type AxisPlan,
   type SeriesPlan,
 } from "../src/blocks/chart/plan.ts";
@@ -159,9 +159,9 @@ describe("planSeries: axes", () => {
       x: "month",
       series: [{ field: "sales", format: { style: "decimal" } }],
     });
-    expect(seriesFormatOf(cp, columns, "sales")).toEqual({ style: "decimal" });
-    expect(seriesFormatOf(cp, columns, "rate")).toEqual({ style: "percent" });
-    expect(seriesFormatOf(cp, columns, "nope")).toBeUndefined();
+    expect(seriesFormats(cp, columns)("sales")).toEqual({ style: "decimal" });
+    expect(seriesFormats(cp, columns)("rate")).toEqual({ style: "percent" });
+    expect(seriesFormats(cp, columns)("nope")).toBeUndefined();
   });
   test("axisOf: a series is on the primary axis unless it says secondary", () => {
     expect(axisOf({ field: "a" })).toBe("primary");

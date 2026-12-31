@@ -120,7 +120,7 @@ function inside(row: Row, ctx: Context): Row[] | undefined {
   // The switch's source and footnote go under the last row, inside those of the wrappers around.
   const last = rows.at(-1)!;
   addFooters(rows, cell.footers, cell.width, cell.x);
-  last.footers.push(...row.footers);
+  for (const footer of row.footers) last.footers.push(footer);
   // Its control is drawn on the first slide only.
   if (cell.switches.length > 0)
     for (const opened of rows)

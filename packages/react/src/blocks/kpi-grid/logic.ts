@@ -1,4 +1,5 @@
 import type { Comparison, Format, KpiItem, Sentiment } from "@8sk-tty/distill-schema";
+import { extentOf } from "../../extent.ts";
 
 /**
  * Sentiment → theme token class. The colour comes from `sentiment` only (GLOSSARY), never from the sign
@@ -102,8 +103,7 @@ const num = (n: number) => String(Math.round(n * 100) / 100);
 export function sparklinePath(values: readonly (number | null)[]): string {
   const finite = values.filter((v): v is number => v !== null && Number.isFinite(v));
   if (finite.length === 0) return "";
-  const min = Math.min(...finite);
-  const max = Math.max(...finite);
+  const { min, max } = extentOf(finite);
   const span = max - min;
   const last = Math.max(values.length - 1, 1);
   const x = (i: number) => SPARKLINE_PAD + (i / last) * (SPARKLINE_WIDTH - 2 * SPARKLINE_PAD);

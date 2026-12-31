@@ -113,14 +113,19 @@ export interface SeriesPlan {
 export const axisOf = (s: Pick<ConfiguredSeries, "field" | "axis">): AxisId =>
   s.axis === "secondary" ? "secondary" : "primary";
 
-/** The format a series' values are written with: the series' own, else its column's. */
-export function seriesFormatOf(
+/**
+ * The format the values of a series' field are written with: the series' own, else its column's. Of a field or a
+ * column that is there twice, the first one counts.
+ */
+export function seriesFormats(
   cp: Pick<ChartProps, "series">,
   columns: readonly Column[],
-  field: string,
-): Format | undefined {
-  const s = cp.series.find((x) => x.field === field);
-  return s?.format ?? columns.find((c) => c.key === field)?.format;
+): (field: string) => Format | undefined {
+  const own = new Map<string, Format | undefined>();
+  for (const s of cp.series) if (!own.has(s.field)) own.set(s.field, s.format);
+  const column = new Map<string, Format | undefined>();
+  for (const c of columns) if (!column.has(c.key)) column.set(c.key, c.format);
+  return (field) => own.get(field) ?? column.get(field);
 }
 
 export const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
@@ -169,6 +174,7 @@ export function planSeries(input: {
   });
 
   const axes: SeriesPlan["axes"] = {};
+  const formatOf = seriesFormats(cp, columns);
   for (const id of ["primary", "secondary"] as const) {
     const first = series.find((s) => s.axis === id && !s.hidden);
     if (first === undefined) continue;
@@ -178,7 +184,7 @@ export function planSeries(input: {
       label: options?.label,
       min: options?.min,
       max: options?.max,
-      format: options?.format ?? seriesFormatOf(cp, columns, first.field),
+      format: options?.format ?? formatOf(first.field),
     };
   }
   return { kind, series, axes, lineStackGroups: [...lineGroups.values()] };
