@@ -106,8 +106,8 @@ describe("chart block markup (server render)", () => {
       });
       expect(html).toContain('role="img"');
       expect(html).toContain('aria-label="月次売上"');
-      // Recharts draws nothing on the server: the sized wrapper is there, the SVG comes after mount.
-      expect(html).toContain("recharts-wrapper");
+      // The server never draws with Recharts, though this page has read it: the sized box is there, empty.
+      expect(html).not.toContain("recharts-wrapper");
     }
   });
   test("print target: the plot box has exactly the PRINT_CHART size for full and half", () => {
@@ -223,7 +223,6 @@ describe("chart block markup (server render)", () => {
       mode: "report",
       series: [{ field: "sales" }, { field: "mrr", label: "MRR" }],
     });
-    expect(html).toContain("recharts-wrapper");
     expect(html).toContain('aria-label="売上, MRR"');
   });
   test("a whitespace-only title or description is absent: no empty header, and the name falls back to the series labels", () => {

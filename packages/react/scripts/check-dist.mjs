@@ -1,4 +1,4 @@
-// Checks the BUILT package (dist/index.js), not the source. Runs right after tsdown in `pnpm build`.
+// Checks the BUILT package (every JavaScript file of dist), not the source. Runs right after tsdown in `pnpm build`.
 //
 // Why: the library build (tsdown, platform "browser") replaces the literal `process.env.NODE_ENV` with
 // "development" and drops the dead branch, so the production guard of the `imageOrigins` warning
@@ -11,18 +11,22 @@
 //   2. replaced by "production" (what an app bundler does) it is silent;
 //   3. replaced by "development" it warns;
 //   4. nothing replaced and no `process` (a browser) it does not throw and it warns.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { extractFunction } from "./extract-function.mjs";
 
-const distFile = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const source = readFileSync(distFile, "utf8");
+const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+// Which file a function ends up in is the bundler's choice.
+const source = readdirSync(dist)
+  .filter((file) => file.endsWith(".js"))
+  .map((file) => readFileSync(dist + file, "utf8"))
+  .join("\n");
 
 let fn;
 try {
   fn = extractFunction(source, "warnInvalidImageOrigins");
 } catch (error) {
-  fail(`dist/index.js: ${error.message}`);
+  fail(`dist: ${error.message}`);
 }
 
 const LITERAL = "process.env.NODE_ENV";
@@ -59,9 +63,7 @@ for (const [label, body, processValue, expected] of cases) {
   }
   if (warnings !== expected) fail(`${label}: expected ${expected} warning(s), got ${warnings}`);
 }
-console.log(
-  `check-dist ok: ${LITERAL} is kept in dist/index.js and behaves in ${cases.length} cases`,
-);
+console.log(`check-dist ok: ${LITERAL} is kept in dist and behaves in ${cases.length} cases`);
 
 function fail(message) {
   console.error(`check-dist failed: ${message}`);

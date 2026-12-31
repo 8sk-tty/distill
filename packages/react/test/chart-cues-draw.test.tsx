@@ -4,7 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ChartAdapter, ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
-import { drawingKey, rechartsAdapter } from "../src/blocks/chart/recharts-adapter.tsx";
+import { rechartsAdapter } from "../src/blocks/chart/recharts-adapter.tsx";
+import { drawingKey } from "../src/blocks/chart/recharts-chart.tsx";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type { DistillRendererProps } from "../src/types.ts";
 import { tick } from "./data-helpers.ts";

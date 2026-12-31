@@ -3,7 +3,7 @@
   @media print {
     /* Print charts have fixed A4 sizes. On a user's Ctrl+P the host page can be narrower (its own
        margins or padding), so a chart scales down to its box there. With room, nothing changes.
-       Under the plot box: the adapter's box (recharts-adapter.tsx), the chart library's wrapper, then
+       Under the plot box: the adapter's box (recharts-chart.tsx), the chart library's wrapper, then
        the SVG inside it. */
     .ds-root[data-distill-target="print"] [data-distill-chart-plot],
     .ds-root[data-distill-target="print"] [data-distill-chart-plot] > div,

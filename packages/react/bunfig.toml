@@ -1,0 +1,4 @@
+[test]
+# Most chart tests are about the drawn chart, so it is read before they start; `recharts-lazy.test.tsx` covers the time
+# before that and a failed read.
+preload = ["./test/helpers/load-charts.ts"]
