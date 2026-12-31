@@ -275,7 +275,7 @@ test.describe("the drawing cannot be read", () => {
     await ready(page);
     await expect(page.locator(DRAWN)).toHaveCount(0);
     expect((await probe(page)).errors).toBe(2);
-    expect((await reported(page)).render.toSorted()).toEqual(["a", "b"]);
+    expect((await reported(page)).render.sort()).toEqual(["a", "b"]);
 
     await page.getByRole("button", { name: "More" }).click();
     for (const id of ["a", "b", "c"])

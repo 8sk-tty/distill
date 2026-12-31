@@ -2,14 +2,7 @@
 // Installs run with --offline from the local pnpm store; if a package is missing from the store the check is
 // recorded as UNVERIFIED (with the reason), never skipped silently.
 import { createRequire } from "node:module";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSize, kb, parseJsonc, readJson, record, REPO, run } from "./lib.mjs";
 
