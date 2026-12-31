@@ -619,6 +619,9 @@ export const Report = ({ document }: { document: unknown }) => (
 - **例外**: `component` か `supportsOption` が投げると、そのブロックは代替表示になる。`component` の例外は `onError`（`kind: "render"`）と診断 `chart_adapter_error` を出し、`supportsOption` の例外は `onError`（`kind: "render"`）を出す。`supports` が投げると、その chartType は false とみなし（次のアダプターか `rechartsAdapter` が描く）、文書がその種類を使っていれば診断 `chart_adapter_error` を文書・アダプター・chartType ごとに 1 回出す。`chartAdapters` の、オブジェクトでない要素は無視する
 - **大きさと印刷**: 固定の大きさを仮定せず `width` / `height` で描く。`animate` が false（印刷・動きの抑制・repeat の複製）なら動かさない。印刷は SVG で描くことを前提にしている
 - `<pattern>` などの id を作るときは `blockId` を含めて一意にする
+- **組み込みのグラフの読み込み**: `rechartsAdapter` が描く部分（Recharts を含む）は、組み込みで描くグラフが文書にあるときだけ、最初の描画の直後に別のファイルとして読み込む。`onReady` は読み込みも待つ。全部の種類を自分のアダプターで描くアプリでは読まない。`rechartsAdapter` を `{ ...rechartsAdapter, supports }` のように包んでも同じに扱う
+  - 自分の部品の中で `rechartsAdapter.component` を描く場合は、その部品が画面に出てから読み始める。閉じた区画や選んでいないタブの中にしかなければ、`onReady` の後の Ctrl+P でも、読み込まれていない旨の文になることがある
+  - `DistillRenderer` の外で `rechartsAdapter.component` を直接描く場合は、読み込めなくても例外は投げず、`onSettled("error")` を呼んで何も描かない
 
 ## データ: `initialData` と `url`
 
@@ -939,6 +942,8 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 
     - `h3 { color: … }` や `table { border: … }` のように要素を直接指定した規則は、Distill の見出しや表にも当たる。Distill が指定していない値はレイヤーに入れても残るので、`h3:where(:not(.ds-root *)) { … }` のように Distill の中を外す（`:where()` で包まないと優先度が上がり、アプリの見出しに付けたクラスの指定に勝ってしまう）
 27. **スライドの部品の読み込み**: スライドのページ割りは、`mode="slides"` で最初に描いた直後に読み込む（ほかの `mode` では読まない）。読み込めないと、自動で 1 回読み直し、それでもだめならスライドの場所を代替表示にする。このとき `onError`（`kind: "render"`、`blockId` は文書の根のブロックの `id`）で知らせ、`onReady` はエラー 1 件として進む。次に読み直すのは、文書か `mode` を変えたときと、印刷ボタンで印刷したとき。読み込む前に Ctrl+P を押すと、スライドの代わりに「読み込まれていません」の文を印刷する
+28. **グラフの部品の読み込み**: 組み込みのグラフを描く部品も後から読み込む（[組み込みのグラフの読み込み](#チャートのアダプター)）。読み込めないと、自動で 1 回読み直し、それでもだめなら組み込みのグラフを代替表示にし、`onError`（`kind: "render"`）と診断 `chart_adapter_error` で知らせる。次に読み直すのは、グラフが新しく画面に出たとき、文書・`mode`・フィルターの値・`chartAdapters` が変わったとき、印刷ボタンで印刷したとき。`onReady` より前に Ctrl+P を押すと、グラフの代わりに「読み込まれていません」の文を印刷することがある
+29. **新しい版を配信した後の古いページ**: 開いたままのページが、配信元から消えた古いファイルを読もうとすると、読み直しても直らない（グラフやスライドが代替表示になる）。ページの再読み込みで直る。避けるには、古い版のファイルをしばらく配信元に残す
 
 ## 互換性の約束
 
