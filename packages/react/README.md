@@ -621,6 +621,7 @@ export const Report = ({ document }: { document: unknown }) => (
 - `<pattern>` などの id を作るときは `blockId` を含めて一意にする
 - **組み込みのグラフの読み込み**: `rechartsAdapter` が描く部分（Recharts を含む）は、組み込みで描くグラフが文書にあるときだけ、最初の描画の直後に別のファイルとして読み込む。`onReady` は読み込みも待つ。全部の種類を自分のアダプターで描くアプリでは読まない。`rechartsAdapter` を `{ ...rechartsAdapter, supports }` のように包んでも同じに扱う
   - 自分の部品の中で `rechartsAdapter.component` を描く場合は、その部品が画面に出てから読み始める。閉じた区画や選んでいないタブの中にしかなければ、`onReady` の後の Ctrl+P でも、読み込まれていない旨の文になることがある
+  - 自分の部品の中で描く場合、読み込みの前に Ctrl+P を押すと、読み込まれていない旨の文を描いた時点で `onReady` が 1 回呼ばれることがある。印刷を閉じた後に読み込みが終わると、グラフを描いて（失敗なら代替表示と `onError` を出して）、`onReady` をもう一度呼ぶ
   - `DistillRenderer` の外で `rechartsAdapter.component` を直接描く場合は、読み込めなくても例外は投げず、`onSettled("error")` を呼んで何も描かない
 
 ## データ: `initialData` と `url`
