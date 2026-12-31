@@ -2,7 +2,7 @@
 // presenting and the two panels (never part of it).
 import { createContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
-import { clampSlide } from "../slides/plan/index.ts";
+import { clampSlide } from "../slides/plan/slide-index.ts";
 import { holdDraft } from "../slides/ui/draft-guard.ts";
 import { scopeOf } from "../slides/ui/focus-scope.ts";
 

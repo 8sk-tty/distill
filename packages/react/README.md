@@ -62,7 +62,7 @@ export function Report({ document }: { document: unknown }) {
 | `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、`repeat` の複製ごとの並び順と隠した系列（`repeat`。v0.6）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知。`DistillErrorEvent.kind` の値は後の版で増えうるので、`kind` で分岐する `switch` には既定の枝を置く |
-| `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
+| `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000。グラフとスライドの部品を読み込む時間も含む |
 | `scrollElement` | `HTMLElement \| null` | 省略可 | 狭い画面の仮想化テーブルが使う、ホスト側のスクロール要素。`null` は「まだ付いていない」（最大 1 秒待つ）。渡さなければブロック内でスクロールする |
 | `className` | `string` | 省略可 | ルート要素にだけ付く |
 | `palette` | `"default" \| "colorblind" \| "grayscale" \| string[]` | 省略可 | v0.3。チャートの系列の色。プリセット名（`colorblind` / `grayscale` は v0.7）か、`#rgb` / `#rrggbb` の 1〜12 色。正しくなければ `palette_invalid` を出して無視する。文書の `theme.palette` が使えるときは文書が優先する（[テーマ](#テーマ)） |
@@ -938,6 +938,7 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
       ```
 
     - `h3 { color: … }` や `table { border: … }` のように要素を直接指定した規則は、Distill の見出しや表にも当たる。Distill が指定していない値はレイヤーに入れても残るので、`h3:where(:not(.ds-root *)) { … }` のように Distill の中を外す（`:where()` で包まないと優先度が上がり、アプリの見出しに付けたクラスの指定に勝ってしまう）
+27. **スライドの部品の読み込み**: スライドのページ割りは、`mode="slides"` で最初に描いた直後に読み込む（ほかの `mode` では読まない）。読み込めないと、自動で 1 回読み直し、それでもだめならスライドの場所を代替表示にする。このとき `onError`（`kind: "render"`、`blockId` は文書の根のブロックの `id`）で知らせ、`onReady` はエラー 1 件として進む。次に読み直すのは、文書か `mode` を変えたときと、印刷ボタンで印刷したとき。読み込む前に Ctrl+P を押すと、スライドの代わりに「読み込まれていません」の文を印刷する
 
 ## 互換性の約束
 

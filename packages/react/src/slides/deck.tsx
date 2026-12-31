@@ -13,12 +13,12 @@ import {
   type ReactNode,
 } from "react";
 import { isBareRepeat } from "./bare-repeat.ts";
-import { ChartAdaptersContext, useChartSupports } from "../blocks/chart/registry.ts";
+import { useChartSupports } from "../blocks/chart/registry.ts";
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { CHART_DRAWING } from "../blocks/chart/recharts-lazy.ts";
-import { normalizeTimeout, useReadinessHold, useStandIn } from "../ready/index.tsx";
+import { type SharedHold, useStandIn } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { useUrlCuts } from "../data/index.tsx";
 import { mergedCuts, noticesByBlock, parsedCuts } from "../renderer/dataset-notices.ts";
@@ -30,8 +30,8 @@ import type { RenderContextValue } from "../internal/contracts.ts";
 import { useInternals } from "../renderer/internals.ts";
 import { SlotsContext } from "../renderer/slots.tsx";
 import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
-import { buildGenerationKey } from "../renderer/stability.ts";
 import { Skeleton } from "../ui/skeleton.tsx";
+import type { Deadline } from "./deadline.ts";
 import { SlidesDeckContext, type SlidesDeckValue } from "./context.ts";
 import { applyLate, newKept } from "./late.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
@@ -72,10 +72,6 @@ export const mayMeasure = (passes: number, cutPasses: number, depth: number): bo
   passes < BASE_PASSES + depth && cutPasses < CUT_PASSES && passes + cutPasses < MOST_PASSES;
 const depthOf = (node: BlockNode): number =>
   node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
-/** The part of the ready timeout kept back for planning and drawing after the last wait. */
-const DEADLINE_MARGIN = 0.1;
-/** The `performance.now()` that lies `ms` ahead. */
-const fromNow = (ms: number): number => performance.now() + ms;
 
 /** 0 until the fonts are loaded; counts up when more of them arrive. */
 function useFontsEpoch(): number {
@@ -184,7 +180,14 @@ function anchorOn(
   );
 }
 
-export function SlidesDeck(): ReactNode {
+/** `hold` keeps `onReady` back until the slides are planned, and `deadline` bounds the measuring (renderer/slides-view.tsx). */
+export function SlidesDeck({
+  deadline,
+  hold,
+}: {
+  deadline: Deadline;
+  hold: SharedHold;
+}): ReactNode {
   const outer = useRenderContext();
   // The deck and all it draws see the document without the blocks `when` hides (m5.md 3.2), so tables,
   // plan, numbers and notes agree. With the root hidden there is no tree to narrow to: nothing is requested, planned or drawn.
@@ -465,7 +468,7 @@ export function SlidesDeck(): ReactNode {
   );
 
   const planning = !ready || stored?.inputs !== inputs;
-  useReadinessHold("slides:plan", planning);
+  useEffect(() => hold.set(planning), [hold, planning]);
   // The charts are measured for the plan: when they are late, it is the plan that times out.
   useStandIn(CHART_DRAWING, true, planning);
 
@@ -485,23 +488,6 @@ export function SlidesDeck(): ReactNode {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [stale, stored, document, visibleRoot, target]);
   const count = plan?.slides.length ?? 0;
-
-  // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
-  // passes together must end before it does.
-  const adapters = useContext(ChartAdaptersContext);
-  const readiness = buildGenerationKey({
-    version: documentVersion,
-    mode,
-    target,
-    state,
-    tier,
-    adapters,
-  });
-  const deadline = useMemo(() => {
-    const timeout = normalizeTimeout(internals.readyTimeout);
-    return { at: fromNow(timeout * (1 - DEADLINE_MARGIN)), end: fromNow(timeout) };
-    // oxlint-disable-next-line react/exhaustive-deps -- `readiness` is what restarts the clock
-  }, [readiness]);
 
   const announced = useRef<SlidePlan | undefined>(undefined);
   useEffect(() => {
