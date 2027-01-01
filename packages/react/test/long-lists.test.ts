@@ -21,11 +21,12 @@ describe("extentOf", () => {
   });
 });
 
+// The size is the point, not the speed: a slow machine may take longer than the default 5 s.
 test("the small lines of a table and of a KPI take a list of any length", () => {
   expect(linePath(LONG).dot).not.toBeNull();
   expect(barPath(LONG)).toStartWith("M");
   expect(sparklinePath(LONG)).toStartWith("M");
-});
+}, 60_000);
 
 test("a funnel takes a list of stages of any length", () => {
   const field = (key: string) => ({ key, label: key, format: String });

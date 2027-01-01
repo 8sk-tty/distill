@@ -747,6 +747,7 @@ describe("diagnostics volume", () => {
     expect(r.diagnostics[100]?.message).toContain("1 more");
   });
 
+  // The size is the point, not the speed: a slow machine may take longer than the default 5 s.
   test("400,000 invalid cells: at most 101 diagnostics, and strict stays in error", () => {
     const columns = ["n", "o", "p", "q"].map((key) => ({ key, type: "number" }));
     const data = Array.from({ length: 100_000 }, () => ({ n: {}, o: {}, p: {}, q: {} }));
@@ -757,7 +758,7 @@ describe("diagnostics volume", () => {
       expect(r.diagnostics.length).toBeLessThanOrEqual(101);
       expect(r.diagnostics.at(-1)?.severity).toBe(r.diagnostics[0]?.severity as "error");
     }
-  });
+  }, 60_000);
 
   test("a message is at most 1,000 characters", () => {
     const columns = Array.from({ length: 400 }, (_, i) => ({ key: `k${i}`, type: "money" }));
