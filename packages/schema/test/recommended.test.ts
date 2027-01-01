@@ -188,11 +188,15 @@ describe("what is counted", () => {
     expect(size(doc(d, [repeat("r", table("t"))])).tableCells).toBe(24 * 2 * 201);
   });
 
+  test("the row details a table opens only on paper are not on screen", () => {
+    const rowDetail = { columns: ["region", "sales"], print: "expanded" };
+    expect(size(doc(inline(200), [table("t", { rowDetail })])).tableCells).toBe(2 * 201);
+  });
+
   test("values written twice are drawn twice", () => {
     const input = doc(inline(12, 3), [repeat("r", chart("c"), { values: ["r0", "r0", "r1"] })]);
     const r = parse(input);
-    const { charts, points } = documentSize(r.document, DEFAULT_LIMITS);
-    expect(points).toBe(charts * 4);
+    expect(documentSize(r.document, DEFAULT_LIMITS)).toMatchObject({ charts: 3, points: 12 });
   });
 
   test("the rows left by `transform.filter`, then `limit`", () => {

@@ -11,7 +11,7 @@ Renderer の `onError`・画面の動きに対応します。文書を作るバ�
 
 - 区分の「構造」は形の誤り、「意味」は中身の参照などの誤りです。
 - 「寛容」は既定の解析、「厳格」は `strict: true` の解析の重さです。Renderer だけが出す診断の重さは 1 つです。
-- `claim_unverifiable` と、推奨の大きさを超えた知らせ（`charts_over_recommended`・`chart_points_over_recommended`・`table_cells_over_recommended`・`blocks_over_recommended`・`data_cells_over_recommended`）は、厳格モードでも警告です。推奨の大きさは「[対応する大きさ](/sizes/)」にあります。
+- `claim_unverifiable` と、推奨の大きさを超えた知らせ（`charts_over_recommended`・`chart_points_over_recommended`・`table_cells_over_recommended`・`blocks_over_recommended`・`data_cells_over_recommended`）は、厳格モードでも警告です。`format_combination` のうち、実行環境の `Intl` が対応していない `unit` の知らせも同じです。推奨の大きさは「[対応する大きさ](/sizes/)」にあります。
 - `diagnostics_truncated` は、まとめた診断のうち最も重いものと同じ重さです。
 - 同じ単位の同じコードは 100 件まで並べます。
 

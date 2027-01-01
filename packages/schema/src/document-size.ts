@@ -26,17 +26,28 @@ export const drawnBlock = (block: Block): Block | RepeatTemplate =>
   block.type === "repeat" ? block.props.template : block;
 
 /**
- * The cells of one row at most: the columns drawn (no `columns`, or none that exists, draws those a
- * non-empty `transform.pick` leaves, else all), the sparklines, and what an expanded row adds on paper.
+ * The cells of one row on screen: the columns drawn (no `columns`, or none that exists, draws those a
+ * non-empty `transform.pick` leaves, else all) and the sparklines.
  */
+function screenCellsPerRow(
+  table: Pick<TableBlock, "props" | "transform">,
+  dataset: Dataset,
+): number {
+  const { columns, sparklines } = table.props ?? {};
+  return (
+    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
+    (sparklines?.length ?? 0)
+  );
+}
+
+/** The cells of one row at most: those on screen, and what an expanded row adds on paper. */
 export function cellsPerRow(
   table: Pick<TableBlock, "props" | "transform">,
   dataset: Dataset,
 ): number {
-  const { columns, sparklines, rowDetail } = table.props ?? {};
+  const rowDetail = table.props?.rowDetail;
   return (
-    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
-    (sparklines?.length ?? 0) +
+    screenCellsPerRow(table, dataset) +
     (rowDetail?.print === "expanded" ? rowDetail.columns.length : 0)
   );
 }
@@ -152,7 +163,7 @@ function measure(
       for (const rows of each)
         size.points += Math.min(chartPoints(count(rows), drawn.props), limits.maxPointsPerChart);
     } else if (drawn.type === "table" && dataset !== undefined) {
-      const columns = cellsPerRow(drawn, dataset);
+      const columns = screenCellsPerRow(drawn, dataset);
       const onScreen = (rows: number) => columns * (1 + Math.min(rows, MAX_PLAIN_TABLE_ROWS));
       if (typeof each === "number")
         size.tableCells += copies * onScreen(drawn.transform?.limit ?? Infinity);

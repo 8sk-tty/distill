@@ -157,8 +157,9 @@ export interface Diagnostic {
    * keys, types, values), or the parser repaired it by dropping a field, a format or a reference.
    * The unit may still fall back, as with an invalid url dataset (ADR 0002 D-8).
    * "error": a block or dataset cannot be used as written.
-   * Strict mode reports every problem as an error, except a size over the recommended one: nothing is
-   * left out of such a document (`…_over_recommended`).
+   * Strict mode reports every problem as an error, with three exceptions that stay warnings: a size over
+   * the recommended one (`…_over_recommended`), a claim that could not be compared
+   * (`claim_unverifiable`), and a unit the running Intl engine does not know (`format_combination`).
    */
   severity: DiagnosticSeverity;
   /** "structural": the JSON Schema can express it. "semantic": cross-references and combinations. */
