@@ -160,14 +160,26 @@ function focusIn(deck: Element | null): Element | undefined {
   return focused && deck.contains(focused) ? focused : undefined;
 }
 
-/** The first block of the slide at `at`, to be found again in the plan made under `key`. */
+/** The block a plan made for late heights kept the reader with, on its slide at `at`. */
+interface KeptWith extends Pick<LateFollow, "path" | "start"> {
+  plan: SlidePlan;
+  at: number;
+}
+
+/**
+ * The first block of the slide at `at`, to be found again in the plan made under `key`. A reader still
+ * where the last late heights took them stays with the block of then: it need not be first any more.
+ */
 function anchorOn(
   plan: SlidePlan | undefined,
   at: number,
   asked: number,
   key: string,
   epoch: number,
+  kept: KeptWith | undefined,
 ): (LateFollow & { key: string; epoch: number }) | undefined {
+  if (kept && kept.plan === plan && kept.at === at)
+    return { path: kept.path, start: kept.start, asked, key, epoch };
   const item = plan?.slides[at]?.items[0];
   return (
     item && {
@@ -290,6 +302,7 @@ export function SlidesDeck({
   const current = sizes.inputs === inputs ? sizes : undefined;
   /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
   const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
+  const keptWith = useRef<KeptWith>(undefined);
   const root = useRef<HTMLDivElement>(null);
   /**
    * What had the focus in the deck when a new plan, which can take its element away, was drawn (late
@@ -526,7 +539,7 @@ export function SlidesDeck({
     // As planned with: no new plan, only a render that drops the watchers.
     if (!applyLate(kept.current, heights)) return setWatched((n) => n + 1);
     const { plan: shown, index: at, asked: number, key: shownKey } = reading.current;
-    lateAnchor.current ??= anchorOn(shown, at, number, shownKey!, epoch);
+    lateAnchor.current ??= anchorOn(shown, at, number, shownKey!, epoch, keptWith.current);
     setLateRevision((n) => n + 1);
   }, []);
   // After `setSlideCount` above: `goToSlide` clamps to it.
@@ -564,6 +577,12 @@ export function SlidesDeck({
         : undefined;
     if (replanned) hostSlide.current = undefined;
     const moved = followTarget(plan.slides, index, asked, live, late, shown);
+    if (replanned) {
+      const at = moved ?? index;
+      const holds = plan.slides[at]?.items.some(({ node }) => node.path === late?.path);
+      keptWith.current =
+        late && holds ? { path: late.path, start: late.start, plan, at } : undefined;
+    }
     // Against `asked`: a clamp that already draws that slide still has a number to report.
     if (moved !== undefined && moved !== asked) controller?.goToSlide(moved);
     if (held.current) held.current.until ??= moved ?? index;
