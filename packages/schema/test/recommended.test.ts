@@ -238,6 +238,12 @@ describe("what is counted", () => {
     ).toEqual(["charts_over_recommended"]);
   });
 
+  test("a repeat on rows that are not in the document counts its written values", () => {
+    const input = doc(url, [repeat("r", chart("c"), { values: ["r0", "r1"] })]);
+    expect(size(input).charts).toBe(2);
+    expect(size(input, { limits: { maxRepeatInstances: 1 } }).charts).toBe(1);
+  });
+
   test("repeats within the host's limit", () => {
     const limits = { maxRepeatInstances: 3 };
     for (const d of [url, inline(9)])

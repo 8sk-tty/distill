@@ -1,11 +1,12 @@
 // Runs the code shown on the pages where it can run without a browser. The .tsx snippets are only
 // type-checked (`pnpm typecheck`).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { ResolvedCondition, ResolvedFilter, ResolverQuery } from "@8sk-tty/distill";
 import { safeParseDocument } from "@8sk-tty/distill-schema";
 import nextDocument from "../src/snippets/next/document.json";
 import { makeDocument, type Generate } from "../src/snippets/llm.ts";
 import { resolvers } from "../src/snippets/resolvers.ts";
+import { checkSize } from "../src/snippets/sizes.ts";
 import { check } from "../src/snippets/validate.ts";
 
 const strictlyClean = (document: unknown) => {
@@ -162,4 +163,38 @@ describe("resolver snippet", () => {
 
 test("the document of the Next.js snippet is clean in strict mode", () => {
   strictlyClean(nextDocument);
+});
+
+describe("a document over a recommended size", () => {
+  const blocks = (n: number) => ({
+    version: "1",
+    meta: { title: "t" },
+    datasets: {},
+    root: {
+      id: "root",
+      type: "grid",
+      children: Array.from({ length: n - 1 }, (_, i) => ({
+        id: `b${i}`,
+        type: "markdown",
+        props: { content: "a" },
+      })),
+    },
+  });
+
+  test("passes the check of a batch, which prints the warning", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      check(blocks(500));
+      expect(warn).not.toHaveBeenCalled();
+      check(blocks(501));
+      expect(warn.mock.calls).toEqual([[expect.stringContaining("blocks_over_recommended")]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("is refused by a batch that checks the size", () => {
+    expect(() => checkSize(blocks(500))).not.toThrow();
+    expect(() => checkSize(blocks(501))).toThrow("recommended 500");
+  });
 });

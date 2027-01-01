@@ -1,0 +1,22 @@
+---
+interface Props {
+  /** What a screen reader calls the scroll area. */
+  label: string;
+}
+const { label } = Astro.props;
+---
+
+<!-- A table that scrolls sideways when narrow, so the keyboard has to reach it. -->
+<div class="scroll-table" role="region" aria-label={label} tabindex="0">
+  <slot />
+</div>
+
+<style>
+  .scroll-table {
+    overflow-x: auto;
+  }
+  .scroll-table :global(table) {
+    display: table;
+    overflow: visible;
+  }
+</style>

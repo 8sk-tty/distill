@@ -88,6 +88,36 @@ describe("--help and --version", () => {
   });
 });
 
+describe("a document over a recommended size", () => {
+  const charts = (n: number) =>
+    JSON.stringify({
+      version: "1",
+      meta: { title: "t" },
+      datasets: {
+        d: { type: "inline", columns: [{ key: "a", type: "number" }], rows: [{ a: 1 }] },
+      },
+      root: {
+        id: "root",
+        type: "grid",
+        children: Array.from({ length: n }, (_, i) => ({
+          id: `c${i}`,
+          type: "chart",
+          dataset: "d",
+          props: { x: "a", chartType: "line", series: [{ field: "a" }] },
+        })),
+      },
+    });
+
+  test.each([[[]], [["--tolerant"]]])("is valid and exits 0, with a warning (%p)", (flags) => {
+    const run = distill(["validate", ...flags, "-"], charts(31));
+    expect(run.stdout).toContain("charts_over_recommended");
+    expect(run.stdout).toContain("warning");
+    expect(run.stdout).not.toContain("error");
+    expect(run.exitCode).toBe(0);
+    expect(distill(["validate", ...flags, "-"], charts(30)).stdout).not.toContain("recommended");
+  });
+});
+
 describe("clean samples", () => {
   // Pending samples are skipped: they are written ahead of the feature (M3 ones need minRenderer 0.3.0, and the CLI
   // runs as its own version), so they exit 1 with renderer_too_old. Their strict parse is checked in the schema tests.
@@ -780,6 +810,8 @@ describe("limits that add up over the document", () => {
     "markdown_cells_limit_exceeded",
     "replicas_limit_exceeded",
     "table_cells_limit_exceeded",
+    // the cells left after the limit: a warning in both modes
+    "table_cells_over_recommended",
   ];
 
   test("are errors, and exit code 1, unless --tolerant", () => {
@@ -788,7 +820,8 @@ describe("limits that add up over the document", () => {
     expect(strict.exitCode).toBe(1);
     expect(strict.first.diagnostics).toEqual(parsed.diagnostics);
     expect([...new Set(strict.first.diagnostics.map((d) => d.code))].sort()).toEqual(expected);
-    expect(new Set(strict.first.diagnostics.map((d) => d.severity))).toEqual(new Set(["error"]));
+    const warnings = strict.first.diagnostics.filter((d) => d.severity !== "error");
+    expect(warnings.map((d) => d.code)).toEqual(["table_cells_over_recommended"]);
     const tolerant = validateJson(["--tolerant", "-"], text);
     expect(tolerant.exitCode).toBe(0);
     expect(new Set(tolerant.first.diagnostics.map((d) => d.severity))).toEqual(

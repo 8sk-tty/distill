@@ -21,6 +21,7 @@ test("the groups come in the planned order", () => {
     "Renderer の props",
     "診断コード",
     "印刷と PDF",
+    "対応する大きさ",
     "安全",
     "LLM との組み合わせ",
     "変更の規則",

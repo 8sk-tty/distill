@@ -869,7 +869,8 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 | `maxSlides` | 1,000 | スライド（画面と印刷で同じ） | 先頭から上限までを出し、知らせを付ける | `slides_limit_exceeded` |
 
 - `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。解析で切ったものは `ParsedDocument.truncated` で分かる（描くときに切る `maxInsightItems` は、診断だけ）
-- 診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
+- 上限の診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
+- 上限より小さい **推奨の大きさ** もある。文書の合計で、グラフ 30・グラフの点 5,000・画面に出す表のセル 20,000（markdown の表も含む）・ブロック 500・JSON の中のデータのセル 1,000,000。超えると警告（`charts_over_recommended`・`chart_points_over_recommended`・`table_cells_over_recommended`・`blocks_over_recommended`・`data_cells_over_recommended`）を `onError` に渡し、文書はそのまま描く。画面には何も出さない。`strict: true` でも警告のまま。`limits` では変えられない。この範囲で使えるように作っていて、超えた文書の速さは約束しない
 - 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
 - 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい
 - 複製・表のセル・markdown の表のセル・スライドは文書全体の合計にも上限がある。それでも、300 個のチャートがすべて 10,000 点、のような組み合わせの速さは保証しない

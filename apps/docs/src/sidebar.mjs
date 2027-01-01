@@ -42,6 +42,7 @@ export const sidebar = [
   { label: "Renderer の props", items: ["props"] },
   { label: "診断コード", items: ["diagnostics"] },
   { label: "印刷と PDF", items: ["print"] },
+  { label: "対応する大きさ", items: ["sizes"] },
   { label: "安全", items: ["security"] },
   { label: "LLM との組み合わせ", items: ["llm"] },
   { label: "変更の規則", items: ["changes"] },
