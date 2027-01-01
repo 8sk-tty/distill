@@ -12,13 +12,13 @@ import {
   type RefObject,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import type { ChartAdapterProps } from "./adapter.ts";
 import { OperableMarksContext } from "./operable-marks.ts";
 import type { Below } from "./stack-below.ts";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 
 interface MarkContextValue {
   props: ChartAdapterProps;
@@ -225,12 +225,12 @@ export function MarkLayer({
 
   // the series of the drawing in the DOM, for the observer below
   const series = useRef(props.series);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     series.current = props.series;
   });
 
   // with other rows the next tap on a mark is a first tap again
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     armed.current = undefined;
   }, [props.rows]);
 

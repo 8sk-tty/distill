@@ -1,5 +1,5 @@
 // node validate.mjs <file>
-// Exit code 0 when the document passes strict validation, 1 otherwise.
+// Exit code 0 when the document passes strict validation (warnings are printed), 1 otherwise.
 import { readFileSync } from "node:fs";
 import { check } from "./check.mjs";
 

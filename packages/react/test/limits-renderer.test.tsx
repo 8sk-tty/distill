@@ -8,7 +8,7 @@ import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { type ChartAdapter, type ChartAdapterProps, defineBlock } from "../src/index.ts";
-import { countCharts } from "../src/blocks/chart/logic.ts";
+import { animatedPoints } from "../src/blocks/chart/logic.ts";
 import { getMessages, interpolate } from "../src/i18n/index.ts";
 import { datasetsOf } from "../src/renderer/dataset-notices.ts";
 import { followTarget } from "../src/slides/follow-slide.ts";
@@ -330,26 +330,6 @@ describe("entrance animation", () => {
     expect(await animations(charts(21), 2)).toEqual(new Set([false]));
   });
 
-  test("the written values of a repeat on a url dataset are counted, not its max", async () => {
-    const input = doc(
-      [
-        {
-          id: "each",
-          type: "repeat",
-          dataset: "api",
-          props: { by: "region", values: ["a", "b"], template: { ...chart(["sales"]), id: "t" } },
-        },
-      ],
-      urlDataset,
-    );
-    const parsed = schema.safeParseDocument(input);
-    if (!parsed.success) throw new Error("not a document");
-    const count = (limits = schema.DEFAULT_LIMITS) =>
-      countCharts(parsed.document.root, parsed.document.datasets, limits);
-    expect(count()).toBe(2);
-    expect(count({ ...schema.DEFAULT_LIMITS, maxRepeatInstances: 1 })).toBe(1);
-  });
-
   test("the replicas of a repeat count towards the 20 charts", async () => {
     const repeat = {
       id: "each",
@@ -359,6 +339,78 @@ describe("entrance animation", () => {
     };
     // the chart outside the repeat and one replica for each of the 20 regions
     expect(await animations([chart(["sales"]), repeat], 20)).toEqual(new Set([false]));
+  });
+
+  test("1,500 points in all animate, one more does not", async () => {
+    expect(await animations(charts(3), 500)).toEqual(new Set([true]));
+    expect(await animations([...charts(2), chart(["sales"])], 501)).toEqual(new Set([false]));
+  });
+
+  const size = { charts: 1, points: 0, unknownCharts: 0, tableCells: 0 };
+  const none = { known: -1, fetched: -1 };
+
+  test("charts whose rows are fetched share what the others leave of the 1,500", () => {
+    expect(animatedPoints(size)).toEqual({ known: 1000, fetched: 1000 });
+    expect(animatedPoints({ ...size, points: 300, unknownCharts: 4 }).fetched).toBe(300);
+    expect(animatedPoints({ ...size, points: 1500, unknownCharts: 1 })).toEqual({
+      known: 1000,
+      fetched: 0,
+    });
+    expect(animatedPoints({ ...size, points: 1501, unknownCharts: 1 })).toEqual(none);
+    expect(animatedPoints({ ...size, charts: 21 })).toEqual(none);
+  });
+
+  /** `count` charts on a dataset whose rows arrive later, and one on 2 rows of the document. */
+  const late = async (
+    dataset: object,
+    count: number,
+    rows: number,
+    props: Partial<DistillRendererProps> = {},
+  ) => {
+    draws.length = 0;
+    const answer = Array.from({ length: rows }, (_, i) => ({ region: `r${i}`, sales: 1, cost: 1 }));
+    const own = { ...chart(["sales"]), id: "own", dataset: "own" };
+    const input = {
+      ...doc([...charts(count), own], dataset, {
+        filters: [
+          {
+            id: "q",
+            label: "Region",
+            type: "search",
+            bindings: [{ dataset: "api", field: "region" }],
+          },
+        ],
+      }),
+      datasets: { api: dataset, own: { ...inlineDataset, rows: ROWS.slice(0, 2) } },
+    };
+    await mount({
+      document: input,
+      chartAdapters: [recorded],
+      urlHandler: async () => ({ rows: answer }) as UrlResult,
+      allowedUrls: ALLOWED,
+      rowsResolvers: { all: async () => ({ rows: answer }) },
+      ...props,
+    });
+    const of = (own_: boolean) =>
+      new Set(draws.filter((d) => (d.blockId === "own") === own_).map((d) => d.animate));
+    return { late: of(false), own: of(true) };
+  };
+  const yes = new Set([true]);
+  const no = new Set([false]);
+
+  test.each([
+    ["url", urlDataset],
+    ["ref", { type: "ref", sourceKey: "all", paging: "none", columns: COLUMNS }],
+  ])("%s charts animate up to their share and do not stop the others", async (_, dataset) => {
+    // (1,500 - 2) / 4 = 374.5
+    expect(await late(dataset, 4, 374)).toEqual({ late: yes, own: yes });
+    expect(await late(dataset, 4, 375)).toEqual({ late: no, own: yes });
+  });
+
+  test("a reader's filter does not bring the animation back", async () => {
+    const state = { switch: {}, sort: {}, filters: { q: "r37" } };
+    expect(await late(urlDataset, 4, 375, { state })).toEqual({ late: no, own: yes });
+    expect(await late(urlDataset, 4, 374, { state })).toEqual({ late: yes, own: yes });
   });
 });
 

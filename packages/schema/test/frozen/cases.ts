@@ -1,5 +1,6 @@
 // Small documents that make the parser report the codes no sample or fixture reports, with the parse options
 // they need. `freeze:capture` stores them in the documents baseline; the test reads the stored copies.
+import { RECOMMENDED } from "../../src/document-size.ts";
 import type { ParseOptions } from "../../src/index.ts";
 
 export type Case = {
@@ -51,6 +52,36 @@ const claim = (name: string, value: number) => ({
   value,
 });
 
+/** One past every recommended size, and inside every limit. */
+const pastRecommended = () => {
+  const charts = RECOMMENDED.charts + 1;
+  const rows = Math.ceil((RECOMMENDED.chartPoints + 1) / charts);
+  const tables = Math.ceil((RECOMMENDED.tableCells + 1) / (rows * DATASET.columns.length));
+  const notes = RECOMMENDED.blocks + 1 - charts - tables;
+  const wide = Array.from({ length: 500 }, (_, i) => ({ key: `c${i}`, type: "number" }));
+  return doc(
+    [
+      ...Array.from({ length: charts }, (_, i) => chart(`c${i}`)),
+      ...Array.from({ length: tables }, (_, i) => ({ ...table(), id: `t${i}` })),
+      ...Array.from({ length: notes }, (_, i) => note(`n${i}`)),
+    ],
+    {
+      datasets: {
+        d: {
+          ...DATASET,
+          rows: Array.from({ length: rows }, (_, a) => ({ name: `n${a}`, note: "note", a })),
+        },
+        // Empty rows count as their columns, and keep the baseline small.
+        wide: {
+          type: "inline",
+          columns: wide,
+          rows: Array.from({ length: RECOMMENDED.dataCells / wide.length + 1 }, () => ({})),
+        },
+      },
+    },
+  );
+};
+
 export const CASES: Record<string, Case> = {
   "not an object": { document: "text" },
   "renderer too old": {
@@ -65,6 +96,7 @@ export const CASES: Record<string, Case> = {
     document: doc([chart("a"), chart("b")]),
     options: { limits: { maxCharts: 1 } },
   },
+  "past every recommended size": { document: pastRecommended() },
   "too many claims": {
     document: doc([
       {

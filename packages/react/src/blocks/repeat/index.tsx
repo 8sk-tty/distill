@@ -26,7 +26,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -56,6 +55,7 @@ import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 import { displayedColumns } from "../table/logic.ts";
 import { offersCsv } from "../../slides/table-columns.ts";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 
 /** The height of a chart in a replica, on screen and in print (not on slides). */
 const REPLICA_CHART_HEIGHT = 200;
@@ -93,7 +93,7 @@ function Pending({
   const ref = useRef<HTMLDivElement>(null);
   const leave = useRef(onLeaveFocused);
   // A layout effect's cleanup runs while the nodes are still in the page, so the focus is still here.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = ref.current;
     return () => {
       if (root && focusIsInside(root)) leave.current();
@@ -214,7 +214,7 @@ export function Repeat({
   // Set by the pending template as it leaves, and answered once the group is in the page.
   const handOver = useRef(false);
   const group = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = group.current;
     if (!handOver.current || !root) return;
     handOver.current = false;

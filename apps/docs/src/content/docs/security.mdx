@@ -4,6 +4,7 @@ description: "信用できない文書の扱いと、大きさの上限。"
 ---
 
 import { Code } from "@astrojs/starlight/components";
+import ScrollTable from "../../components/ScrollTable.astro";
 import limits from "../../snippets/limits.tsx?raw";
 
 文書は、AI やバッチが書いた信用できない入力として扱います。
@@ -35,8 +36,11 @@ import limits from "../../snippets/limits.tsx?raw";
 ## 大きさの上限
 
 超えた分は切るか代替表示にし、文書全体は失敗させません。`limits` で置き換えられます。
+速く描ける大きさの目安は「[対応する大きさ](/sizes/)」にあります。
 
 <Code code={limits} lang="tsx" title="limits.tsx" />
+
+<ScrollTable label="大きさの上限">
 
 | 上限 | 既定 | 超えたとき | 診断 |
 |---|---|---|---|
@@ -58,6 +62,8 @@ import limits from "../../snippets/limits.tsx?raw";
 | `maxMarkdownTableCells` | 100,000 | 文書全体の、markdown の文章が描く表のセルの数。超えるブロックは代替表示 | `markdown_cells_limit_exceeded` |
 | `maxSeriesPerChart` | 500 | そのグラフを代替表示 | `chart_series_limit_exceeded` |
 | `maxSlides` | 1,000 | 先頭から上限まで出し、知らせを付ける | `slides_limit_exceeded` |
+
+</ScrollTable>
 
 `maxDepth`・`maxRepeatInstances`・`maxClaimsPerInsight` は、下げることしかできません。表の動きと診断は、
 ホストが下げた上限を超えたときのものです。最大値そのものを超えた文書は検証の失敗です。

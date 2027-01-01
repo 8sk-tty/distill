@@ -87,9 +87,13 @@ export async function makeDocument(generate: Generate, rows: Sales[]): Promise<u
         ],
       },
     };
-    // A claim that does not match the data is an error in strict mode.
+    // A claim that does not match the data is an error in strict mode. One that could not be compared is a
+    // warning, and its number is not used either. Other warnings, such as the size, are no reason to retry.
     const result = safeParseDocument(document, { strict: true });
-    if (result.success && result.diagnostics.length === 0) return document;
+    const failed = result.diagnostics.some(
+      (d) => d.severity === "error" || d.code === "claim_unverifiable",
+    );
+    if (result.success && !failed) return document;
   }
   throw new Error("考察を作れませんでした");
 }

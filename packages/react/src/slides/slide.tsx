@@ -1,15 +1,7 @@
 // One slide at its own size, 1280×720 (m4.md 3.4): title area, the planned blocks, footer band.
 import { highest, lowest } from "./plan/extrema.ts";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { presentText } from "../blocks/present-text.ts";
 import type { SlideScope } from "../internal/contracts.ts";
 import { BlockFrame } from "../renderer/block-frame.tsx";
@@ -38,6 +30,7 @@ import { spanFor } from "./span.ts";
 import { shareOfWidth } from "./table-width.ts";
 import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 
 export const SLIDE_WIDTH_PX = 1280;
 export const SLIDE_HEIGHT_PX = 720;
@@ -120,7 +113,7 @@ function Item({
   const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode | string, number>>(new Map());
   /** The item that was already given a second read for a chart without its plot. */
   const [reread, setReread] = useState<PlannedItem>();
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
     const read = () => {

@@ -671,6 +671,26 @@ test("late settle: the reader stays with the block they were reading", async ({ 
   await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0);
 });
 
+test("late settle: blocks that settle one after another keep the reader with the same block", async ({
+  page,
+}) => {
+  // Each one makes a new plan; after the first, the block being read is no longer first on its slide.
+  await page.addInitScript(() => {
+    (window as { __distillLateMsById?: object }).__distillLateMsById = { slow: 2500, slow2: 4000 };
+  });
+  const slower = { ...slow, id: "slow2" };
+  await open(page, doc(section("s", "長文", [slow, slower, ...PARAGRAPHS])), {
+    readyTimeout: 1000,
+  });
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.goToSlide(1),
+  );
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+  const reading = (await firstItem(page).innerText()).split(":")[0]!;
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(SLIDE)).toContainText(`${reading}:`);
+});
+
 test("late settle: a reader who does not move gets no second onReady", async ({ page }) => {
   await setLateMs(page, 1500);
   await open(page, doc(section("s", "非同期", [slow, after])), { readyTimeout: 1000 });

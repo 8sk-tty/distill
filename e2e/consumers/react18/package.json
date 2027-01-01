@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check": "node server.mjs",
     "check:types": "tsc -p tsconfig.json"
   },
   "dependencies": {

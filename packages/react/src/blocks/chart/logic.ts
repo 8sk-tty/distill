@@ -2,16 +2,8 @@
  * Pure decisions of the chart block (no React, no DOM except the structural `isPainted` probe),
  * so every rule can be tested with `bun test`.
  */
-import type {
-  BlockNode,
-  Column,
-  ColumnType,
-  DistillLimits,
-  Format,
-  ParsedDocument,
-  Row,
-} from "@8sk-tty/distill-schema";
-import { expandRepeat, repeatMax } from "@8sk-tty/distill-schema/internal";
+import type { Column, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
+import type { DocumentSize } from "@8sk-tty/distill-schema/internal";
 import type { SpanWidth } from "../../internal/contracts.ts";
 import { PRINT_CHART, CONTENT_WIDTH_PX, HALF_WIDTH_PX } from "../../internal/geometry.ts";
 import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
@@ -21,32 +13,38 @@ import { rechartsSupports, type RECHARTS_CHART_TYPES } from "./registry.ts";
 // Size limits (m9.md 3.4)
 // ---------------------------------------------------------------------------
 
-/** Over this many points, or this many charts in the document, a chart has no entrance animation. */
+/** A chart of more points than this has no entrance animation. */
 export const ANIMATED_POINTS_MAX = 1000;
+/** Nor has any chart of a document with more charts, or more chart points in all, than these. */
 export const ANIMATED_CHARTS_MAX = 20;
+export const ANIMATED_TOTAL_POINTS_MAX = 1500;
 
-/**
- * The charts the document draws, as `maxCharts` counts them (m9.md 3.1): each chart block, and for
- * a `repeat` of charts its replicas (the values there are, up to `max`; `max` while a url dataset
- * without written `values` has not said which they are).
- */
-export function countCharts(
-  node: BlockNode,
-  datasets: ParsedDocument["datasets"],
-  limits: DistillLimits,
-): number {
-  if (node.status !== "ok") return 0;
-  const { block } = node;
-  if (block.type === "chart") return 1;
-  if (block.type === "repeat") {
-    if (block.props.template.type !== "chart") return 0;
-    const max = repeatMax(block.props.max, limits);
-    const entry = datasets[block.dataset!];
-    if (entry?.status !== "ok") return max;
-    const expansion = expandRepeat(block, entry.dataset);
-    return expansion === "pending" ? max : Math.min(expansion.replicas.length, max);
-  }
-  return node.children.reduce((sum, child) => sum + countCharts(child, datasets, limits), 0);
+/** The most points a chart may have to animate in a document (m10-rc8.md 3); -1: none animates. */
+export interface AnimatedPoints {
+  /** A chart whose rows are in the document. */
+  known: number;
+  /**
+   * A chart whose rows are fetched: its share of what the other charts leave of the total. Compared
+   * with the rows as received, so a reader's filter does not switch the animation.
+   */
+  fetched: number;
+}
+
+/** A chart drawn outside a renderer. */
+export const ANIMATED_ALONE: AnimatedPoints = {
+  known: ANIMATED_POINTS_MAX,
+  fetched: ANIMATED_POINTS_MAX,
+};
+const NO_CHART: AnimatedPoints = { known: -1, fetched: -1 };
+
+/** From what the document draws: the replicas of a repeat count, though they never animate. */
+export function animatedPoints({ charts, points, unknownCharts }: DocumentSize): AnimatedPoints {
+  const left = ANIMATED_TOTAL_POINTS_MAX - points;
+  if (charts > ANIMATED_CHARTS_MAX || left < 0) return NO_CHART;
+  return {
+    known: ANIMATED_POINTS_MAX,
+    fetched: Math.min(ANIMATED_POINTS_MAX, left / Math.max(1, unknownCharts)),
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@
  */
 import { createContext, useContext } from "react";
 import type { DataRequest, ResolveRootThemeInput } from "../internal/contracts.ts";
+import type { AnimatedPoints } from "../blocks/chart/logic.ts";
 import type { BlockEdit } from "../types.ts";
 
 export interface RendererInternals {
@@ -22,8 +23,8 @@ export interface RendererInternals {
   maxInsightItems: number;
   /** `limits.maxSlides`: the slides stop there (m10-rc3.md 2.3). */
   maxSlides: number;
-  /** The document has too many charts for entrance animations (m9.md 3.4). */
-  manyCharts: boolean;
+  /** How many points a chart of this document may have to animate; undefined without a document. */
+  animated: AnimatedPoints | undefined;
   /** The document's `minRenderer` when this renderer is older than it (a banner shows), else undefined. */
   minRendererNeeded: string | undefined;
   /**

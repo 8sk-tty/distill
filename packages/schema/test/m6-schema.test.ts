@@ -129,7 +129,7 @@ describe("repeat", () => {
     ["a boolean column on inline", repeat({ by: "active", values: [true] })],
     ["a value that is not in the data", repeat({ values: ["nowhere"] })],
     ["a custom template", repeat({ template: { id: "x", type: "custom", name: "gauge" } })],
-  ])("accepts %s", (_name, block) => {
+  ])("accepts %s", (name, block) => {
     const input = doc([block]);
     expect(verdict(input)).toBe(true);
     const r = parse(input, true);
@@ -138,7 +138,10 @@ describe("repeat", () => {
       strict: true,
       blocks: [defineSchemaBlock({ name: "gauge", props: z.unknown() })],
     });
-    expect(custom.diagnostics).toEqual([]);
+    // Neither the rows nor the values of a url are known: 24 replicas of a full table are counted.
+    expect(custom.diagnostics.map((d) => d.code)).toEqual(
+      name === "a url dataset without values" ? ["table_cells_over_recommended"] : [],
+    );
     expect(r.success).toBe(true);
   });
 

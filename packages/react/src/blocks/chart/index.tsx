@@ -3,6 +3,7 @@
 // drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
 // `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
 import { DEFAULT_LIMITS, type Column, type Format } from "@8sk-tty/distill-schema";
+import { chartPoints } from "@8sk-tty/distill-schema/internal";
 import {
   useContext,
   useEffect,
@@ -14,6 +15,7 @@ import {
   type ReactElement,
 } from "react";
 import { allColumnsOf } from "../../data/columns.ts";
+import { useFetchedRows } from "../../data/index.tsx";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { InternalsContext } from "../../renderer/internals.ts";
@@ -70,6 +72,7 @@ import {
   useStableArray,
 } from "./registry.ts";
 import {
+  ANIMATED_ALONE,
   decideChartView,
   legendPlacement,
   printChartSize,
@@ -81,7 +84,6 @@ import {
   seriesColorCount,
   seriesLabel,
   shouldAnimate,
-  ANIMATED_POINTS_MAX,
   toChartRows,
   withLineStacks,
 } from "./logic.ts";
@@ -207,7 +209,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const internals = useContext(InternalsContext);
   // Over the limit nothing is cut off or thinned out: the whole figure gives way (m9.md 3.4). Decided from the counts
   // alone, before anything is made from the rows (m10-rc3.md 2.4): no series rows, axes, marks, slices or grid.
-  const points = sourceRows.length * (isPie ? 1 : cp.series.length);
+  const points = chartPoints(sourceRows.length, cp);
   const tooManyPoints = points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart);
   // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
   const plan = planSeries({ cp: tooManyPoints ? { ...cp, series: [] } : cp, hidden, columns });
@@ -332,11 +334,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const waitingForMotion =
     decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   // The replicas of a repeat never animate: many charts draw at once.
-  // Nor does a large chart, or any chart of a document with many (m9.md 3.4).
+  // Nor does a large chart, or any chart of a document that draws much (m10-rc8.md 3).
+  const fetched = useFetchedRows(block.dataset ?? "");
+  const animated = internals?.animated ?? ANIMATED_ALONE;
   const animate =
     !replica &&
-    points <= ANIMATED_POINTS_MAX &&
-    internals?.manyCharts !== true &&
+    points <= animated.known &&
+    (fetched === undefined || chartPoints(fetched.length, cp) <= animated.fetched) &&
     shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));

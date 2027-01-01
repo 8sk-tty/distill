@@ -3,7 +3,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -12,6 +11,7 @@ import {
 import { fullRetryOf, retryOutcomeOf } from "../data/columns.ts";
 import type { Messages } from "../internal/contracts.ts";
 import type { DatasetState } from "../types.ts";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 
 /** A retry press that still holds the block. */
 export interface RetryHandoff {
@@ -91,14 +91,14 @@ export function useRetryAnnouncement(
   const pressed = useRef(taken?.press ?? null);
   // What is committed now, for a `press` that a slot kept from an earlier render. Null once unmounted.
   const latest = useRef<{ data: unknown; root: HTMLElement } | null>(null);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = rootRef.current;
     latest.current = root && { data, root };
     return () => {
       latest.current = null;
     };
   });
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = rootRef.current;
     if (taken?.focus && root && focusIsFreeFor(root)) focusRoot(root);
   }, [taken, rootRef]);

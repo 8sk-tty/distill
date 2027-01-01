@@ -24,7 +24,7 @@
 - 最初に読み込む量: `pnpm build` の後に `node scripts/check-initial-load.mjs`（小さな Vite アプリの本番ビルドで、入口が静的に読む範囲の gzip の上限と、Recharts・スライドの計画・markdown の書き出しが入っていないことを調べる。CI でも走る。上限はスクリプトの `LIMIT_KB`）
 - CLI: `pnpm --filter @8sk-tty/distill-schema build` と `pnpm --filter @8sk-tty/distill-cli build` の後に `node packages/cli/dist/bin.js validate samples/clean/kpi-dashboard.json`（有効なら `OK` で終了コード 0、無効な文書があれば 1）。テストは `pnpm --filter @8sk-tty/distill-cli test`（`pnpm test` にも入る）
 - registry: `pnpm --filter distill-registry test`（コピー用部品の `registry/test`。`pnpm test` にも入る）
-- 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）
+- 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import、React 18.3 のサーバー描画で React の警告が出ないこと）
 - Node の下限（`engines` の `>=22.0.0`）: `pnpm build` の後に、Node 22.0.0 で `node scripts/check-node-floor.mjs`（schema・CLI・サーバー描画。ほかの版の Node では失敗する）
 - 依存の脆弱性: `pnpm audit --prod --audit-level high`（配布する依存だけ。CI でも走る）
 - ドキュメントサイト（`apps/docs`）: 最初に `pnpm build`（サイトはライブラリの `dist` を読む。内部リンクの検査も走る）。テストは `pnpm --filter distill-docs test`（`pnpm test` にも入る）。ブラウザの確認は `node apps/docs/test/check-preview.mjs`（全ページを明暗で開き、コンソール・外部通信・実例の描画・axe と検索を調べる。`--react18` は React 18.3、`--dev` は `astro dev` でトップページだけ。初回は e2e の chromium が必要。ポートは 5821 / 5822。`pnpm test` と CI には入らない）。`astro` を直接動かすエージェントは `ASTRO_DEV_BACKGROUND=0` と `ASTRO_PREVIEW_BACKGROUND=0` を付ける

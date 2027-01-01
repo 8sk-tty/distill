@@ -2,7 +2,8 @@
 // An invisible element takes the variable as its `height`: the browser resolves the units and throws
 // invalid values away, which reading the variable itself would not do. One reading serves the loading
 // view and the rows. Print, slides and cards do not draw it, and keep their heights.
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 
 export const MIN_ROW_HEIGHT_PX = 28;
 export const MAX_ROW_HEIGHT_PX = 80;
@@ -56,7 +57,7 @@ export function useRowHeightProbe(): {
     atMount: boolean;
   }>({ height: undefined, atMount: false });
   const hasRead = useRef(false);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!node) return;
     const read = () => {
       // Hidden, the probe's height is not computed: the last reading stays. (A DOM that lays nothing out

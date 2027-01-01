@@ -103,6 +103,8 @@ v0.9 で文書の書き方は増えていない（`minRenderer` を上げる必�
 
 - **厳格モードが狭くなる変更**: v0.9 から文書の大きさに上限がある。超えると寛容な検証では警告（超えた分を切るか代替表示）、厳格モードではエラー。0.8 の厳格モードを通っていた大きな文書は落ちることがある
 - 上限は `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` で変えられる（型は `DistillLimits`、既定は `DEFAULT_LIMITS`）。CLI は既定の上限で検証する。一覧と診断のコードは [`@8sk-tty/distill` の README](../react/README.md#大きさの上限limits)
+- **推奨の大きさ**（rc.8）: 上限より小さい目安。文書の合計で、グラフ 30・グラフの点 5,000・画面に出す表のセル 20,000・ブロック 500・JSON の中のデータのセル 1,000,000。超えると `…_over_recommended` の警告が `safeParseDocument` の `diagnostics` に入る（`parseDocument` は文書だけを返すので見えない）。厳格モードでも警告で、`limits` では変えられない
+- バッチの合格条件は「`severity` が `"error"` の診断が無いこと」にする。「診断が 0 件」を条件にすると、推奨の大きさを超えた文書でも止まる
 
 rc.2 の機能（`ref` の `paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0-rc.2"` を書くことを勧める（`1.0.0` もこの指定を満たす）。
 

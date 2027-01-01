@@ -35,6 +35,13 @@ const nextServers = process.env.E2E_NEXT
     ]
   : [];
 
+const expectOptions = {
+  toHaveScreenshot: { animations: "disabled", maxDiffPixelRatio: 0.002 },
+} as const;
+// Firefox and WebKit draw slowly on the CI machines. The library itself waits up to 10 s (`readyTimeout`) before it
+// reports ready, so the default 5 s would fail a page that is only slow.
+const crossBrowserExpect = { ...expectOptions, timeout: 15_000 };
+
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
@@ -48,13 +55,23 @@ export default defineConfig({
     reducedMotion: "no-preference",
     trace: "retain-on-failure",
   },
-  expect: { toHaveScreenshot: { animations: "disabled", maxDiffPixelRatio: 0.002 } },
+  expect: expectOptions,
   // chromium runs everything. firefox / webkit run only the specs tagged `@cross-browser` (M3 SP-0); `page.pdf()` is
   // Chromium-only, so no PDF check carries the tag.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", grep: /@cross-browser/, use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", grep: /@cross-browser/, use: { ...devices["Desktop Safari"] } },
+    {
+      name: "firefox",
+      grep: /@cross-browser/,
+      expect: crossBrowserExpect,
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
+      name: "webkit",
+      grep: /@cross-browser/,
+      expect: crossBrowserExpect,
+      use: { ...devices["Desktop Safari"] },
+    },
   ],
   webServer: [
     {

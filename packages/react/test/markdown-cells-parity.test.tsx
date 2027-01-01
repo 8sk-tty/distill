@@ -157,6 +157,7 @@ const PIECES = [
   long,
 ];
 
+// The many samples are the point, not the speed: a slow machine may take longer than the default 5 s.
 test("random text is never underestimated", () => {
   // A fixed sequence, so that a failure repeats.
   let seed = 20261230;
@@ -172,7 +173,7 @@ test("random text is never underestimated", () => {
     expect({ text, enough: markdownCells(text) >= least }).toEqual({ text, enough: true });
   }
   expect(drawing).toBeGreaterThan(300);
-});
+}, 60_000);
 
 test("a text is counted exactly as long as the renderer still parses it", () => {
   const table = "|a|b|\n|-|-|\n";

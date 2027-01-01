@@ -1,7 +1,8 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { BlockEnvironmentContext } from "../../renderer/environment.ts";
 import { CARD_CHROME_PX } from "../../slides/plan/constants.ts";
 import { Chart } from "./index.tsx";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 
 /**
  * The chart on a slide: the normal chart, which takes its plot size from `BlockEnvironment.slide`.
@@ -17,7 +18,7 @@ export function ChartSlide(props: Parameters<typeof Chart>[0]): ReactNode {
   const unsized = props.target === "print" && env !== null && env.slide?.width === undefined;
 
   // `env` is remade with its frame, so a new plan, which can resize the cell, reads it again.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!unsized) return;
     // The layout width: the stage may be scaled.
     const width = box.current?.offsetWidth ?? 0;

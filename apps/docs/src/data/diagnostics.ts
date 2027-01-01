@@ -50,6 +50,7 @@ const BLOCK = "そのブロックが代替表示「このブロックは表示�
 const UNSUPPORTED =
   "そのブロックが代替表示「このブロックはこの版の Distill では表示できません」になる";
 const AS_IS = "画面は変わらない";
+const SIZE = `${AS_IS}（推奨する大きさを超えた知らせ）`;
 
 export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, DiagnosticRow> = {
   // The document
@@ -177,6 +178,14 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     "そのブロックは「文章の中の表の量が上限を超えたため、表示していません」になる",
   ),
+
+  // Recommended sizes: warnings in strict mode too
+  charts_over_recommended: row("semantic", ["warning"], ["warning"], SIZE),
+  chart_points_over_recommended: row("semantic", ["warning"], ["warning"], SIZE),
+  table_cells_over_recommended: row("semantic", ["warning"], ["warning"], SIZE),
+  blocks_over_recommended: row("semantic", ["warning"], ["warning"], SIZE),
+  data_cells_over_recommended: row("semantic", ["warning"], ["warning"], SIZE),
+
   diagnostics_truncated: row(
     "semantic",
     ["error", "warning"],

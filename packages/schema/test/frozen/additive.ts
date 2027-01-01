@@ -19,9 +19,22 @@ export function missingNames(
 export type Observed = Record<string, Record<"tolerant" | "strict", Record<string, string[]>>>;
 
 /**
+ * Warnings about the size alone: nothing is left out of the document. They may appear on a document that had
+ * none, because the recommended sizes may change after 1.0.0 (m10-rc8.md 4.3). Their class and severity, and
+ * the rule against new errors, are still checked.
+ */
+const SIZE_ONLY: ReadonlySet<string> = new Set([
+  "charts_over_recommended",
+  "chart_points_over_recommended",
+  "table_cells_over_recommended",
+  "blocks_over_recommended",
+  "data_cells_over_recommended",
+]);
+
+/**
  * What the frozen documents really report. A code a document already had keeps its class and severity. In
  * tolerant mode a document gets no code of v1.0.0 (`codes`) it did not have, warnings included, because it
- * would lose something it showed, and no new error either. In strict mode a new code is allowed, with a
+ * would lose something it showed (`SIZE_ONLY` codes lose nothing), and no new error either. In strict mode a new code is allowed, with a
  * changeset (m10.md 3.1).
  *
  * Every code of v1.0.0 is still reported, with its class and severity, by some frozen document in the same
@@ -49,7 +62,7 @@ export function compareObserved(
           );
         else if (mode === "tolerant" && added.some((pair) => pair.endsWith("/error")))
           out.push(`diagnostic ${code}: new tolerant-mode error on ${doc}`);
-        else if (mode === "tolerant" && codes.has(code))
+        else if (mode === "tolerant" && codes.has(code) && !SIZE_ONLY.has(code))
           out.push(`diagnostic ${code}: newly reported in tolerant mode on ${doc}`);
       }
     }

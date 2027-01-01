@@ -1,11 +1,13 @@
 // Plain Node ESM import of the built package (v0.1 done-criterion "読み込み: Node (ESM)").
 import assert from "node:assert/strict";
 import {
+  DEFAULT_LIMITS,
   parseDocument,
   safeParseDocument,
   toJSONSchema,
   insightJsonSchema,
 } from "@8sk-tty/distill-schema";
+import { documentSize } from "@8sk-tty/distill-schema/internal";
 
 const doc = parseDocument({
   version: "1",
@@ -17,6 +19,28 @@ assert.equal(safeParseDocument([]).success, false);
 assert.equal(typeof toJSONSchema().$id, "string");
 assert.equal(insightJsonSchema().type, "object");
 console.log("node ESM import ok");
+
+// Both entries of the built package share the sizes the parser counted: the renderer does not count again.
+const counted = parseDocument({
+  version: "1",
+  meta: { title: "smoke" },
+  datasets: { d: { type: "inline", columns: [{ key: "a", type: "number" }], rows: [{ a: 1 }] } },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "c",
+        type: "chart",
+        dataset: "d",
+        props: { chartType: "line", x: "a", series: [{ field: "a" }] },
+      },
+    ],
+  },
+});
+counted.root.children = [];
+assert.equal(documentSize(counted, DEFAULT_LIMITS).charts, 1);
+assert.equal(documentSize({ ...counted }, DEFAULT_LIMITS).charts, 0);
 
 // V8 limits the arguments of one call and the backtracking of a regex, which Bun does not show.
 const sized = (datasets, block) => ({

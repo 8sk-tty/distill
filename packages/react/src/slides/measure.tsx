@@ -8,7 +8,7 @@
 // for it on behalf of another block.
 import { drawnBlock, ReplicaProvider } from "../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { presentText } from "../blocks/present-text.ts";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
 import { MAX_TIMER_MS } from "../ready/controller.ts";
@@ -28,6 +28,7 @@ import { spanFor } from "./span.ts";
 import { COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "./plan/constants.ts";
 import { shareOfWidth, slideSpanOf } from "./table-width.ts";
 import { SlideWidthContext } from "../renderer/slide-scope.ts";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 
 export interface MeasureRequest {
   key: string;
@@ -232,7 +233,7 @@ export function MeasureStage({
     // A watched block that timed out after all (the longest timer ends too) has no height to report.
     if (!background || late.size === 0) onMeasured(values, late);
   }, [requests, expired, background, unsettled, onMeasured]);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = stage.current;
     if (!unread || !root || typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(() => {
@@ -243,7 +244,7 @@ export function MeasureStage({
   }, [unread, read]);
   const waits =
     !expired && requests.some((r) => r.kind === "block" && !r.noWait && holdsCustom(r.node));
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     unsettled.reset();
     if (!waits) read();
   }, [waits, read, unsettled]);

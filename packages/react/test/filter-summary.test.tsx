@@ -194,11 +194,12 @@ describe("applied-filter summary", () => {
     );
   });
 
+  // The size is the point, not the speed: a slow machine may take longer than the default 5 s.
   test("a selection of any length is listed", () => {
     const values = Array.from({ length: 600_000 }, (_, i) => `v${i}`);
     const html = summary({ region: values });
     expect(html).toContain("v599999");
-  });
+  }, 60_000);
 
   test("a long unbroken value may wrap anywhere", () => {
     expect(summary({ q: "x".repeat(200) })).toContain("ds:wrap-anywhere");
