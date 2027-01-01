@@ -26,28 +26,34 @@ export const drawnBlock = (block: Block): Block | RepeatTemplate =>
   block.type === "repeat" ? block.props.template : block;
 
 /**
- * The cells of one row on screen: the columns drawn (no `columns`, or none that exists, draws those a
- * non-empty `transform.pick` leaves, else all) and the sparklines.
+ * The cells of one row on screen: as many as the columns `displayedColumns` (react package) gives for
+ * a parsed table. `columns` names sparklines too; without it, those a non-empty `transform.pick`
+ * leaves (else all) are drawn, with the sparklines in place of the columns they read.
  */
 function screenCellsPerRow(
   table: Pick<TableBlock, "props" | "transform">,
   dataset: Dataset,
 ): number {
-  const { columns, sparklines } = table.props ?? {};
-  return (
-    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
-    (sparklines?.length ?? 0)
-  );
+  const { columns, sparklines = [] } = table.props ?? {};
+  if (columns?.length) return columns.length;
+  const pick = table.transform?.pick;
+  const shown = new Set(pick?.length ? pick : dataset.columns.map((c) => c.key));
+  for (const { columns: sources } of sparklines) for (const key of sources) shown.delete(key);
+  return shown.size + sparklines.length;
 }
 
-/** The cells of one row at most: those on screen, and what an expanded row adds on paper. */
+/**
+ * The cells of one row at most, for `maxTableCells`: every column and sparkline, shown or not, and
+ * what an expanded row adds on paper.
+ */
 export function cellsPerRow(
   table: Pick<TableBlock, "props" | "transform">,
   dataset: Dataset,
 ): number {
-  const rowDetail = table.props?.rowDetail;
+  const { columns, sparklines, rowDetail } = table.props ?? {};
   return (
-    screenCellsPerRow(table, dataset) +
+    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
+    (sparklines?.length ?? 0) +
     (rowDetail?.print === "expanded" ? rowDetail.columns.length : 0)
   );
 }
@@ -72,8 +78,12 @@ export interface DocumentSize {
   tableCells: number;
 }
 
-/** The steps of work (a row read for one condition) spent on counting the rows left by filters. */
+/**
+ * The steps of work spent on counting the rows left by filters. A step is a cell read for one
+ * condition; a date or datetime, which is checked and parsed, takes `DATE_STEPS`, and a long text more.
+ */
 const WORK_MAX = 1_000_000;
+const DATE_STEPS = 4;
 
 type Rows = readonly Row[];
 
@@ -92,20 +102,20 @@ function rowCounter() {
     const filter = transform?.filter ?? [];
     if (filter.length === 0) return (rows: Rows) => Math.min(rows.length, most);
     const key = JSON.stringify(filter);
-    const conditions = filter.map(({ field, op, value }) => ({
-      field,
-      contains: op === "contains",
-      match: makeMatcher(
-        op as CompareOp,
-        dataset.columns.find((c) => c.key === field)?.type ?? "string",
-        value,
-      ),
-    }));
+    const conditions = filter.map(({ field, op, value }) => {
+      const type = dataset.columns.find((c) => c.key === field)?.type ?? "string";
+      return {
+        field,
+        contains: op === "contains",
+        steps: type === "date" || type === "datetime" ? DATE_STEPS : 1,
+        match: makeMatcher(op as CompareOp, type, value),
+      };
+    });
     const matches = (row: Row) =>
-      conditions.every(({ field, contains, match }) => {
+      conditions.every(({ field, contains, steps, match }) => {
         const cell = row[field];
         // Looking through a text takes longer the longer it is: one more step for each 32 characters.
-        work -= 1 + (contains && typeof cell === "string" ? cell.length >> 5 : 0);
+        work -= steps + (contains && typeof cell === "string" ? cell.length >> 5 : 0);
         return match(cell);
       });
     const count = (rows: Rows) => {

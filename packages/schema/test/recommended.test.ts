@@ -193,6 +193,23 @@ describe("what is counted", () => {
     expect(size(doc(inline(200), [table("t", { rowDetail })])).tableCells).toBe(2 * 201);
   });
 
+  test("a table with sparklines counts the columns it shows", () => {
+    const d = wide(200, 13);
+    const sources = Array.from({ length: 12 }, (_, i) => `c${i + 1}`);
+    const cells = (props: Json, transform?: Json) =>
+      size(doc(d, [table("t", props, transform)])).tableCells / 201;
+    const line = { key: "line", label: "l", columns: sources };
+    // the columns a sparkline reads are not shown
+    expect(cells({ sparklines: [line] })).toBe(2);
+    const short = { ...line, columns: ["c1", "c2"] };
+    expect(cells({ sparklines: [short] }, { pick: ["c0", "c1", "c2"] })).toBe(2);
+    expect(cells({ sparklines: [short] })).toBe(12);
+    // with `columns`, only what it names is
+    expect(cells({ columns: ["c0", "line"], sparklines: [line] })).toBe(2);
+    expect(cells({ columns: ["c0", "c1"], sparklines: [line] })).toBe(2);
+    expect(cells({ columns: ["c0", "c1", "c2", "line"], sparklines: [line] })).toBe(4);
+  });
+
   test("values written twice are drawn twice", () => {
     const input = doc(inline(12, 3), [repeat("r", chart("c"), { values: ["r0", "r0", "r1"] })]);
     const r = parse(input);
@@ -323,6 +340,35 @@ describe("the work of counting", () => {
     };
     const filter = [{ field: "region", op: "contains", value: "b" }];
     expect(size(doc(d, [chart("a", 1, { filter })])).points).toBe(400);
+  });
+
+  test.each(["date", "datetime"])("a condition on a %s column costs more", (type) => {
+    // 2 filters of 90,000 rows fit at 4 steps a cell; the third counts as the whole dataset
+    const d = {
+      type: "inline",
+      columns: [{ key: "region", type }, columns[1]],
+      rows: Array.from({ length: 90_000 }, () => ({
+        region: type === "date" ? "2026-01-01" : "2026-01-01T00:00:00Z",
+      })),
+    };
+    const after = (day: number): Json => ({
+      filter: [
+        {
+          field: "region",
+          op: "gt",
+          value: `2026-02-1${day}${type === "date" ? "" : "T00:00:00Z"}`,
+        },
+      ],
+    });
+    const points = (count: number) =>
+      size(
+        doc(
+          d,
+          Array.from({ length: count }, (_, i) => chart(`b${i}`, 1, after(i))),
+        ),
+      ).points;
+    expect(points(2)).toBe(0);
+    expect(points(3)).toBe(DEFAULT_LIMITS.maxPointsPerChart);
   });
 
   test("counted once for a document, and the same when counted again", () => {
