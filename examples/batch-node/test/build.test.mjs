@@ -85,6 +85,21 @@ describe("validate.mjs", () => {
     expect(result.output).toContain("unknown");
   });
 
+  test("prints a warning about the size and still accepts the document", () => {
+    const { document } = built();
+    // The chart of the sample, 31 times: one more than the recommended number.
+    const { children } = document.root;
+    const chart = children.find((block) => block.type === "chart");
+    const others = children.filter((block) => block.type !== "chart");
+    document.root.children = [
+      ...others,
+      ...Array.from({ length: 31 }, (_, i) => ({ ...chart, id: `chart-${i}` })),
+    ];
+    const result = validate(file(temp(), "large.json", JSON.stringify(document)));
+    expect(result.output).toContain("warning charts_over_recommended root: ");
+    expect(result.exitCode).toBe(0);
+  });
+
   test("exits 1 on a file that is not JSON", () => {
     const result = validate(file(temp(), "broken.json", "{"));
     expect(result.exitCode).toBe(1);

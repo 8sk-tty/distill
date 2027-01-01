@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type Diagnostic } from "@8sk-tty/distill-schema";
+import { CASES } from "../../../packages/schema/test/frozen/cases.ts";
 import { funnelBlock } from "../../../packages/schema/test/helpers.ts";
 import {
   CATEGORY_LABELS,
@@ -50,6 +51,19 @@ const OVERRIDDEN: Record<string, Pick<DiagnosticRow, "category" | "tolerant" | "
     strict: ["error", "warning"],
   },
   claim_unverifiable: { category: "semantic", tolerant: ["warning"], strict: ["warning"] },
+  charts_over_recommended: { category: "semantic", tolerant: ["warning"], strict: ["warning"] },
+  chart_points_over_recommended: {
+    category: "semantic",
+    tolerant: ["warning"],
+    strict: ["warning"],
+  },
+  table_cells_over_recommended: {
+    category: "semantic",
+    tolerant: ["warning"],
+    strict: ["warning"],
+  },
+  blocks_over_recommended: { category: "semantic", tolerant: ["warning"], strict: ["warning"] },
+  data_cells_over_recommended: { category: "semantic", tolerant: ["warning"], strict: ["warning"] },
   diagnostics_truncated: {
     category: "semantic",
     tolerant: ["error", "warning"],
@@ -181,6 +195,14 @@ describe("the overridden codes, each with a document", () => {
   ];
   for (const [name, code, input, strict, expected] of cases) {
     test(name, () => expect(severities(input, code, strict)).toEqual([expected]));
+  }
+
+  for (const code of Object.keys(OVERRIDDEN).filter((c) => c.endsWith("_over_recommended"))) {
+    test(`${code} is a warning in both modes`, () => {
+      const input = CASES["past every recommended size"]?.document;
+      expect(severities(input, code, false)).toEqual(["warning"]);
+      expect(severities(input, code, true)).toEqual(["warning"]);
+    });
   }
 
   test("diagnostics_truncated takes the severity of what was left out", () => {

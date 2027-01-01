@@ -57,7 +57,11 @@ for (let attempt = 1; attempt <= 3; attempt++) {
   const claims = claimsFor(insight.data, facts); // 文章が挙げた数値の一覧
   const document = buildDocument(rows, { ...insight.data, reviewStatus: "ai", claims });
   const result = safeParseDocument(document, { strict: true });
-  if (result.success && result.diagnostics.length === 0) return document;
+  // 警告では作り直さない。照合できなかった数値だけは、警告でも使わない
+  const failed = result.diagnostics.some(
+    (d) => d.severity === "error" || d.code === "claim_unverifiable",
+  );
+  if (result.success && !failed) return document;
 }
 throw new Error("考察を作れませんでした");
 ```

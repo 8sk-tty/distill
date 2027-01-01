@@ -136,6 +136,15 @@ const dayFormat = (d: ParsedDocument) => {
 const fallsBack = (d: ParsedDocument) => expect(statuses(d)).toContain("invalid");
 
 const frozen = (name: string) => CASES[name] as { document: unknown; options?: ParseOptions };
+/** Past every recommended size and under every limit: all of it is still drawn. */
+const PAST_RECOMMENDED: Effect = {
+  ...frozen("past every recommended size"),
+  shown: "画面は変わらない（推奨する大きさを超えた知らせ）",
+  check: (d) => {
+    expect(new Set(statuses(d))).toEqual(new Set(["ok"]));
+    expect(d.truncated).toBeUndefined();
+  },
+};
 
 const EFFECTS: Record<DiagnosticCode, Effect> = {
   document_not_object: { document: "text", shown: DOCUMENT },
@@ -514,6 +523,11 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     shown: "先頭から上限までを描き、残りは件数だけを示す（文書には残る）",
     check: (d) => expect(props(d).highlights).toHaveLength(2),
   },
+  charts_over_recommended: PAST_RECOMMENDED,
+  chart_points_over_recommended: PAST_RECOMMENDED,
+  table_cells_over_recommended: PAST_RECOMMENDED,
+  blocks_over_recommended: PAST_RECOMMENDED,
+  data_cells_over_recommended: PAST_RECOMMENDED,
   charts_limit_exceeded: {
     ...frozen("too many charts"),
     shown: "上限より後のグラフは「グラフの数が上限を超えたため、表示していません」になる",
