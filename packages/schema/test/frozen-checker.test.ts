@@ -181,6 +181,22 @@ describe("diagnostics", () => {
     ]);
   });
 
+  test("what a document reports: a new warning about the size alone passes, as an error it fails", () => {
+    const code = "blocks_over_recommended";
+    const known = new Set([...CODES, code]);
+    const sized = (pair: string) =>
+      edited(seen, (o) => {
+        o["doc.json"].tolerant[code] = [pair];
+      });
+    expect(compareObserved(seen, sized("semantic/warning"), known)).toEqual([]);
+    expect(compareObserved(seen, sized("semantic/error"), known)).toEqual([
+      `diagnostic ${code}: new tolerant-mode error on doc.json`,
+    ]);
+    expect(
+      compareObserved(sized("semantic/warning"), sized("semantic/error"), known).join(),
+    ).toContain(`diagnostic ${code}: class/severity changed in tolerant mode on doc.json`);
+  });
+
   test("what a document reports: a warning of v1.0.0 it did not have fails in tolerant mode", () => {
     const lossy = edited(seen, (o) => {
       o["doc.json"].tolerant.field_dropped = ["semantic/warning"];

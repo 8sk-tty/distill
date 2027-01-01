@@ -301,11 +301,14 @@
         "\"block_envelope_invalid\"",
         "\"block_invalid\"",
         "\"blocks_limit_exceeded\"",
+        "\"blocks_over_recommended\"",
         "\"chart_option_ignored\"",
+        "\"chart_points_over_recommended\"",
         "\"chart_props_invalid\"",
         "\"chart_ref_dataset\"",
         "\"chart_series_limit_exceeded\"",
         "\"charts_limit_exceeded\"",
+        "\"charts_over_recommended\"",
         "\"claim_invalid\"",
         "\"claim_mismatch\"",
         "\"claim_row_not_found\"",
@@ -314,6 +317,7 @@
         "\"column_not_found\"",
         "\"conditional_format_invalid\"",
         "\"cross_filter_invalid\"",
+        "\"data_cells_over_recommended\"",
         "\"dataset_columns_truncated\"",
         "\"dataset_invalid\"",
         "\"dataset_missing\"",
@@ -346,6 +350,7 @@
         "\"string_too_long\"",
         "\"switch_default_not_found\"",
         "\"table_cells_limit_exceeded\"",
+        "\"table_cells_over_recommended\"",
         "\"table_reference_removed\"",
         "\"timezone_invalid\"",
         "\"transform_invalid\"",
@@ -3859,6 +3864,42 @@
       "strict": {
         "charts_limit_exceeded": [
           "semantic/error"
+        ]
+      }
+    },
+    "past every recommended size": {
+      "tolerant": {
+        "charts_over_recommended": [
+          "semantic/warning"
+        ],
+        "chart_points_over_recommended": [
+          "semantic/warning"
+        ],
+        "table_cells_over_recommended": [
+          "semantic/warning"
+        ],
+        "blocks_over_recommended": [
+          "semantic/warning"
+        ],
+        "data_cells_over_recommended": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "charts_over_recommended": [
+          "semantic/warning"
+        ],
+        "chart_points_over_recommended": [
+          "semantic/warning"
+        ],
+        "table_cells_over_recommended": [
+          "semantic/warning"
+        ],
+        "blocks_over_recommended": [
+          "semantic/warning"
+        ],
+        "data_cells_over_recommended": [
+          "semantic/warning"
         ]
       }
     },
