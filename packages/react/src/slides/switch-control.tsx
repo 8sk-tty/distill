@@ -2,7 +2,7 @@
 // planner puts the selected candidate on the slide in the switch's place, so the switch container is
 // not mounted for it.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import { useContext, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useContext, useId, useRef, type ReactNode } from "react";
 import {
   currentCandidateText,
   isStaticOutput,
@@ -16,6 +16,7 @@ import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
 import { holdDraft } from "./ui/draft-guard.ts";
 import { scopeOf } from "./ui/focus-scope.ts";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 
 /** A candidate chosen with a control of the deck, kept until the deck has drawn the replan. */
 export interface UsedControl {
@@ -52,7 +53,7 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
   const ctx = useRenderContext();
   const controller = useContext(SlidesControllerContext);
   const slot = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     // Not a copy in the overview: it cannot take the focus, and would use up what the real control is owed.
     if (!slot.current?.closest("[data-distill-slide-box]")) return;
     const deck = slot.current.closest(DECK);

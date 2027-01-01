@@ -1,6 +1,6 @@
 // How much a document draws: what the recommended sizes are compared with, and what the renderer
 // decides the entrance animation by (m10-rc8.md 3 and 4.2).
-import type { Block, ChartBlock, RepeatTemplate, TableBlock } from "./blocks/schemas.ts";
+import type { Block, RepeatTemplate, TableBlock } from "./blocks/schemas.ts";
 import { makeMatcher, type CompareOp } from "./compare.ts";
 import type { Dataset, Row } from "./dataset.ts";
 import { repeatMax, type DistillLimits } from "./limits.ts";
@@ -44,7 +44,7 @@ export function cellsPerRow(
 /** The points a chart makes of `rows` rows: one for each series, and for a pie or donut one a row. */
 export function chartPoints(
   rows: number,
-  { chartType, series }: Pick<ChartBlock["props"], "chartType" | "series">,
+  { chartType, series }: { chartType: string; series: readonly unknown[] },
 ): number {
   return rows * (chartType === "pie" || chartType === "donut" ? 1 : series.length);
 }
