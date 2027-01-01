@@ -36,6 +36,7 @@ import {
   urlDatasetSchema,
   type Dataset,
 } from "./dataset.ts";
+import { cellsPerRow, documentSize, drawnBlock, RECOMMENDED } from "./document-size.ts";
 import {
   envelopeSchema,
   metaSchema,
@@ -136,6 +137,12 @@ export type DiagnosticCode =
   | "table_cells_limit_exceeded"
   | "markdown_cells_limit_exceeded"
   | "chart_series_limit_exceeded"
+  // semantic (M10): more than the recommended size; everything is still drawn
+  | "charts_over_recommended"
+  | "chart_points_over_recommended"
+  | "table_cells_over_recommended"
+  | "blocks_over_recommended"
+  | "data_cells_over_recommended"
   // semantic (M9): stands for the diagnostics left out past the 100th of one unit and code
   | "diagnostics_truncated";
 
@@ -150,7 +157,8 @@ export interface Diagnostic {
    * keys, types, values), or the parser repaired it by dropping a field, a format or a reference.
    * The unit may still fall back, as with an invalid url dataset (ADR 0002 D-8).
    * "error": a block or dataset cannot be used as written.
-   * Strict mode reports every problem as an error.
+   * Strict mode reports every problem as an error, except a size over the recommended one: nothing is
+   * left out of such a document (`…_over_recommended`).
    */
   severity: DiagnosticSeverity;
   /** "structural": the JSON Schema can express it. "semantic": cross-references and combinations. */
@@ -299,6 +307,8 @@ interface Ctx {
   invalidUrlDatasets: WeakSet<DatasetEntry>;
   /** Blocks read so far, for `maxBlocks`. */
   blocks: number;
+  /** The cells of the markdown tables that are drawn. */
+  markdownCells: number;
   /** The written objects of the block being read and of its ancestors: a repeat of one is a cycle. */
   ancestors: Set<object>;
   /** What the limits left out: `ParsedDocument.truncated`. */
@@ -370,6 +380,11 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "table_cells_limit_exceeded",
   "markdown_cells_limit_exceeded",
   "chart_series_limit_exceeded",
+  "charts_over_recommended",
+  "chart_points_over_recommended",
+  "table_cells_over_recommended",
+  "blocks_over_recommended",
+  "data_cells_over_recommended",
   "diagnostics_truncated",
 ]);
 
@@ -2369,10 +2384,6 @@ function limitAllReplicas(
   });
 }
 
-/** The block itself, or what a repeat draws in each replica. */
-const drawnBlock = (block: Block): Block | RepeatTemplate =>
-  block.type === "repeat" ? block.props.template : block;
-
 /** `maxSeriesPerChart`. A repeat of such a chart falls back whole: every replica has the series. */
 function limitSeries(ctx: Ctx, root: BlockNode): BlockNode {
   const most = ctx.limits.maxSeriesPerChart;
@@ -2401,19 +2412,6 @@ function limitCharts(ctx: Ctx, root: BlockNode, replicasOf: ReplicasOf): BlockNo
     drawn += charts;
     return undefined;
   });
-}
-
-/**
- * The cells of one row at most: the columns drawn (no `columns`, or none that exists, draws those a
- * non-empty `transform.pick` leaves, else all), the sparklines, and what an expanded row adds on paper.
- */
-function cellsPerRow(table: Pick<TableBlock, "props" | "transform">, dataset: Dataset): number {
-  const { columns, sparklines, rowDetail } = table.props ?? {};
-  return (
-    (columns?.length || table.transform?.pick?.length || dataset.columns.length) +
-    (sparklines?.length ?? 0) +
-    (rowDetail?.print === "expanded" ? rowDetail.columns.length : 0)
-  );
 }
 
 /**
@@ -2517,8 +2515,58 @@ function limitMarkdownCells(ctx: Ctx, root: BlockNode): BlockNode {
         message: `Block "${block.id}" is over the limit of ${most} table cells in the markdown of the document`,
       };
     drawn += cells;
+    ctx.markdownCells = drawn;
     return undefined;
   });
+}
+
+/**
+ * Warns of each size past the recommended one (m10-rc8.md 4): a warning in strict mode too, because
+ * the document is drawn whole. Counts what the limits left.
+ */
+function reportSize(ctx: Ctx, document: ParsedDocument): void {
+  const size = documentSize(document, ctx.limits);
+  let dataCells = 0;
+  for (const entry of Object.values(document.datasets))
+    if (entry.status === "ok" && entry.dataset.type === "inline")
+      dataCells += entry.dataset.rows.length * entry.dataset.columns.length;
+  const compare = (
+    code: DiagnosticCode,
+    count: number,
+    most: number,
+    what: string,
+    slow: string,
+    path: DiagnosticPath = ["root"],
+  ) => {
+    if (count > most)
+      report(
+        ctx,
+        code,
+        path,
+        `The document ${what.replace("#", String(count))}; more than the recommended ${most} may be slow to ${slow}`,
+        { severity: "warning" },
+      );
+  };
+  const { charts, chartPoints, tableCells, blocks, dataCells: cells } = RECOMMENDED;
+  compare("charts_over_recommended", size.charts, charts, "draws # charts", "draw");
+  compare(
+    "chart_points_over_recommended",
+    size.points,
+    chartPoints,
+    "draws # points in its charts",
+    "draw",
+  );
+  compare(
+    "table_cells_over_recommended",
+    size.tableCells + ctx.markdownCells,
+    tableCells,
+    "draws # table cells (markdown tables included)",
+    "draw",
+  );
+  compare("blocks_over_recommended", ctx.blocks, blocks, "has # blocks", "draw");
+  compare("data_cells_over_recommended", dataCells, cells, "holds # data cells", "load", [
+    "datasets",
+  ]);
 }
 
 /**
@@ -3495,6 +3543,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     ruleIndex: new WeakMap(),
     invalidUrlDatasets: new WeakSet(),
     blocks: 0,
+    markdownCells: 0,
     ancestors: new Set(),
     truncated: { blocks: 0, filters: 0, datasets: new Map() },
     unreported: [],
@@ -3607,6 +3656,8 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
   if (theme !== undefined) document.theme = theme;
   if (typeof envelope.$schema === "string") document.$schema = envelope.$schema;
   if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
+  // The queries of a document do not depend on its size.
+  if (!keepUnregistered) reportSize(ctx, document);
   for (const d of checkClaims(document)) {
     const fatal = ctx.strict && d.code !== "claim_unverifiable";
     const path = writtenPath(ctx.units, d.path);

@@ -454,9 +454,11 @@ describe("maxMarkdownTableCells", () => {
         {},
         Array.from({ length: count }, (_, i) => markdown(`m${i}`, full)),
       );
-    expect(parse(texts(10)).diagnostics).toEqual([]);
-    expect(codes(parse(texts(11)).diagnostics)).toEqual([code]);
-    expect(limited(texts(11), at(110_000)).diagnostics).toEqual([]);
+    // all drawn, with a word about the size
+    const large = "table_cells_over_recommended";
+    expect(codes(parse(texts(10)).diagnostics)).toEqual([large]);
+    expect(codes(parse(texts(11)).diagnostics)).toEqual([code, large]);
+    expect(codes(limited(texts(11), at(110_000)).diagnostics)).toEqual([large]);
   });
 });
 

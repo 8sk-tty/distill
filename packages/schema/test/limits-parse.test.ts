@@ -636,7 +636,7 @@ describe("repeat, claims, charts", () => {
     const repeat = input.root.children[0];
     input.root.children = Array.from({ length: 13 }, (_, i) => ({ ...repeat, id: `r${i}` }));
     const r = parse(input);
-    expect(codes(r.diagnostics)).toEqual(["charts_limit_exceeded"]);
+    expect(codes(r.diagnostics)).toEqual(["charts_limit_exceeded", "charts_over_recommended"]);
     expect(child(r, 11).status).toBe("ok");
     expect(child(r, 12).reason).toBe("charts_limit_exceeded");
   });
@@ -873,7 +873,7 @@ test("100,000 rows of 20 columns parse well under 2 s", () => {
   const r = parse(input);
   const ms = performance.now() - start;
   console.log(`safeParseDocument 100,000x20: ${ms.toFixed(0)} ms`);
-  expect(r.diagnostics).toEqual([]);
+  expect(codes(r.diagnostics)).toEqual(["data_cells_over_recommended"]);
   expect(ms).toBeLessThan(2000);
 });
 

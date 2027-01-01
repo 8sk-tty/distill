@@ -105,6 +105,7 @@ export {
   type OpenState,
   type SectionView,
 } from "./section-open.ts";
+export { chartPoints, documentSize, type DocumentSize, RECOMMENDED } from "./document-size.ts";
 export { stableStringify } from "./stable-stringify.ts";
 export { evaluateWhen } from "./when.ts";
 export { DEFAULT_TIME_ZONE, validTimeZone } from "./time-zone.ts";
